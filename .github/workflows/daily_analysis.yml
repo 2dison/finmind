@@ -1,0 +1,214 @@
+name: FinMind Daily Analysis
+
+on:
+  # A股：北京时间 15:30（UTC 07:30）周一到周五
+  schedule:
+    - cron: '30 7 * * 1-5'
+  # 允许手动触发
+  workflow_dispatch:
+    inputs:
+      tickers:
+        description: '股票代码（逗号分隔，留空使用 STOCK_LIST secret）'
+        required: false
+        default: ''
+      mode:
+        description: '分析模式'
+        required: false
+        default: 'parallel'
+        type: choice
+        options:
+          - parallel
+          - debate
+      markets:
+        description: '市场（CN/HK/US，逗号分隔）'
+        required: false
+        default: 'CN'
+      force_run:
+        description: '强制执行（忽略交易日检查）'
+        required: false
+        default: 'false'
+        type: boolean
+      notify:
+        description: '是否推送通知'
+        required: false
+        default: 'true'
+        type: boolean
+
+env:
+  PYTHONUNBUFFERED: "1"
+  TZ: "Asia/Shanghai"
+
+jobs:
+  analyze:
+    name: Daily Stock Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: finmind-daily-analysis
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Determine tickers
+        id: tickers
+        run: |
+          TICKERS="${{ github.event.inputs.tickers }}"
+          if [ -z "$TICKERS" ]; then
+            TICKERS="${{ secrets.STOCK_LIST }}"
+          fi
+          if [ -z "$TICKERS" ]; then
+            TICKERS="600519,000858,300750"
+          fi
+          echo "tickers=$TICKERS" >> $GITHUB_OUTPUT
+          echo "Using tickers: $TICKERS"
+
+      - name: Random delay (avoid rate limits)
+        run: |
+          DELAY=$((RANDOM % 120))
+          echo "Waiting ${DELAY}s before starting..."
+          sleep $DELAY
+
+      - name: Run stock analysis
+        env:
+          # LLM 配置
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || 'openai' }}
+          QUICK_MODEL: ${{ secrets.QUICK_MODEL || 'gpt-4.1-mini' }}
+          DEEP_MODEL: ${{ secrets.DEEP_MODEL || 'gpt-4.1' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          LITELLM_MODEL: ${{ secrets.LITELLM_MODEL || 'gpt-4.1-mini' }}
+          LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
+          # 数据源
+          TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+          LONGBRIDGE_APP_KEY: ${{ secrets.LONGBRIDGE_APP_KEY }}
+          LONGBRIDGE_APP_SECRET: ${{ secrets.LONGBRIDGE_APP_SECRET }}
+          LONGBRIDGE_ACCESS_TOKEN: ${{ secrets.LONGBRIDGE_ACCESS_TOKEN }}
+          # 搜索
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+          # 推送渠道
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_CHAT_ID: ${{ secrets.FEISHU_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_RECEIVERS: ${{ secrets.EMAIL_RECEIVERS }}
+          DINGTALK_WEBHOOK_URL: ${{ secrets.DINGTALK_WEBHOOK_URL }}
+          DINGTALK_SECRET: ${{ secrets.DINGTALK_SECRET }}
+          CUSTOM_WEBHOOK_URL: ${{ secrets.CUSTOM_WEBHOOK_URL }}
+          # 系统
+          MAX_WORKERS: "3"
+          LOG_LEVEL: "INFO"
+          DATABASE_URL: "sqlite:///finmind_ci.db"
+          STOCK_LIST: ${{ steps.tickers.outputs.tickers }}
+        run: |
+          TICKERS="${{ steps.tickers.outputs.tickers }}"
+          MODE="${{ github.event.inputs.mode || 'parallel' }}"
+          NOTIFY="${{ github.event.inputs.notify || 'true' }}"
+          
+          echo "Running FinMind analysis..."
+          echo "  Tickers: $TICKERS"
+          echo "  Mode: $MODE"
+          echo "  Notify: $NOTIFY"
+
+          NOTIFY_FLAG="--notify"
+          if [ "$NOTIFY" = "false" ]; then
+            NOTIFY_FLAG="--no-notify"
+          fi
+
+          python main.py analyze "$TICKERS" \
+            --mode "$MODE" \
+            --output markdown \
+            --output-dir ./results \
+            $NOTIFY_FLAG
+
+      - name: Upload analysis reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finmind-reports-${{ github.run_id }}
+          path: |
+            results/
+            finmind_ci.db
+          retention-days: 30
+
+      - name: Run market review
+        if: success()
+        env:
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || 'openai' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LITELLM_MODEL: ${{ secrets.LITELLM_MODEL || 'gpt-4.1-mini' }}
+          LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_CHAT_ID: ${{ secrets.FEISHU_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DINGTALK_WEBHOOK_URL: ${{ secrets.DINGTALK_WEBHOOK_URL }}
+          DINGTALK_SECRET: ${{ secrets.DINGTALK_SECRET }}
+          CUSTOM_WEBHOOK_URL: ${{ secrets.CUSTOM_WEBHOOK_URL }}
+          DATABASE_URL: "sqlite:///finmind_ci.db"
+        run: |
+          python main.py market-review --markets "CN" --notify
+
+  # 单独的美股分析（北京时间次日 05:30，UTC 21:30 前一天）
+  analyze-us:
+    name: US Market Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: github.event_name == 'workflow_dispatch' && contains(github.event.inputs.markets, 'US')
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+      - name: Run US market analysis
+        env:
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || 'openai' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LITELLM_MODEL: ${{ secrets.LITELLM_MODEL || 'gpt-4.1-mini' }}
+          LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DATABASE_URL: "sqlite:///finmind_ci_us.db"
+          STOCK_LIST: ${{ secrets.US_STOCK_LIST || 'AAPL,MSFT,NVDA' }}
+        run: |
+          python main.py analyze "AAPL,MSFT,NVDA" \
+            --mode parallel \
+            --output markdown \
+            --output-dir ./results-us \
+            --notify
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: finmind-us-reports-${{ github.run_id }}
+          path: results-us/
+          retention-days: 30
