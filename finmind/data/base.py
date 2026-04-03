@@ -1,0 +1,73 @@
+import re
+from abc import ABC, abstractmethod
+import pandas as pd
+from loguru import logger
+
+REQUIRED_OHLCV_COLUMNS = ["date", "open", "high", "low", "close", "volume"]
+
+
+def detect_market(ticker: str, market: str = "auto") -> str:
+    if market != "auto":
+        return market.upper()
+    if re.match(r'^[A-Za-z]+$', ticker):
+        return "US"
+    if re.match(r'^[036]\d{5}$', ticker):
+        return "CN"
+    if re.match(r'^\d{5}$', ticker):
+        return "HK"
+    raise ValueError(
+        f"Cannot auto-detect market for ticker '{ticker}'. "
+        f"Pass market='CN'/'HK'/'US' explicitly."
+    )
+
+
+class BaseFetcher(ABC):
+    @abstractmethod
+    def get_stock_data(self, ticker: str, start_date: str, end_date: str) -> pd.DataFrame:
+        ...
+
+    @abstractmethod
+    def get_indicators(self, ticker: str, indicators: list[str], date: str) -> dict:
+        ...
+
+    @abstractmethod
+    def get_fundamentals(self, ticker: str) -> dict:
+        ...
+
+    @abstractmethod
+    def get_balance_sheet(self, ticker: str) -> dict:
+        ...
+
+    @abstractmethod
+    def get_cashflow(self, ticker: str) -> dict:
+        ...
+
+    @abstractmethod
+    def get_income_statement(self, ticker: str) -> dict:
+        ...
+
+
+class DataFetcherManager:
+    def __init__(self, vendor_config: dict[str, list[str]] | None = None):
+        self._vendor_config = vendor_config or {
+            "CN": ["efinance", "akshare"],
+            "HK": ["yfinance"],
+            "US": ["yfinance"],
+        }
+        self._fetcher_registry: dict[str, type[BaseFetcher]] = {}
+
+    def register(self, name: str, fetcher_cls: type[BaseFetcher]):
+        self._fetcher_registry[name] = fetcher_cls
+
+    def get_fetcher(self, ticker: str, market: str = "auto") -> BaseFetcher:
+        detected = detect_market(ticker, market)
+        vendors = self._vendor_config.get(detected, [])
+        for vendor in vendors:
+            cls = self._fetcher_registry.get(vendor)
+            if cls is not None:
+                logger.debug(f"Using {vendor} fetcher for {ticker} ({detected})")
+                return cls()
+        raise RuntimeError(
+            f"No available fetcher for {ticker} (market={detected}). "
+            f"Configured vendors: {vendors}"
+        )
