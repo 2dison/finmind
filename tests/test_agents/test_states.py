@@ -1,4 +1,4 @@
-from finmind.agents.common.states import AnalystSignal, FinalDecision, DebateEntry
+﻿from agents.common.states import AnalystSignal, FinalDecision, DebateEntry
 
 
 def test_analyst_signal_creation():
@@ -24,3 +24,4 @@ def test_final_decision_fields():
 def test_debate_entry_fields():
     entry = DebateEntry(round=1, speaker="bull", stance="bullish", argument="Revenue growth 20%")
     assert entry["round"] == 1
+

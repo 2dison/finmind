@@ -1,5 +1,5 @@
-import pandas as pd
-from finmind.data.cache import DataCache
+﻿import pandas as pd
+from data.cache import DataCache
 
 
 def test_cache_write_and_read(tmp_path):
@@ -14,3 +14,4 @@ def test_cache_write_and_read(tmp_path):
 def test_cache_miss_returns_none(tmp_path):
     cache = DataCache(cache_dir=str(tmp_path))
     assert cache.load_ohlcv("AAPL", "US") is None
+

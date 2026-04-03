@@ -1,9 +1,9 @@
-import pytest
+﻿import pytest
 from datetime import date
-from finmind.storage.database import get_engine, get_session
-from finmind.storage.models import Base, AnalysisRecord, Watchlist
-from finmind.storage.repositories.analysis_repo import AnalysisRepository
-from finmind.storage.repositories.watchlist_repo import WatchlistRepository
+from storage.database import get_engine, get_session
+from storage.models import Base, AnalysisRecord, Watchlist
+from storage.repositories.analysis_repo import AnalysisRepository
+from storage.repositories.watchlist_repo import WatchlistRepository
 
 
 @pytest.fixture
@@ -31,9 +31,10 @@ def test_save_and_load_analysis(db_session):
 
 def test_watchlist_add_and_list(db_session):
     repo = WatchlistRepository(db_session)
-    repo.add("600519", market="CN", tags=["白酒"])
+    repo.add("600519", market="CN", tags=["鐧介厭"])
     repo.add("AAPL", market="US")
     items = repo.list_all()
     assert len(items) == 2
     cn_items = repo.list_by_market("CN")
     assert len(cn_items) == 1
+

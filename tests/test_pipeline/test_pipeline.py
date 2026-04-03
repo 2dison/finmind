@@ -1,6 +1,6 @@
-import pytest
+﻿import pytest
 from unittest.mock import MagicMock, patch
-from finmind.agents.common.states import AnalysisResult, AnalystSignal, FinalDecision
+from agents.common.states import AnalysisResult, AnalystSignal, FinalDecision
 
 
 def make_mock_result(ticker, action="BUY"):
@@ -14,13 +14,13 @@ def make_mock_result(ticker, action="BUY"):
 
 
 def test_pipeline_init():
-    from finmind.pipeline.pipeline import AnalysisPipeline
+    from pipeline.pipeline import AnalysisPipeline
     pipeline = AnalysisPipeline()
     assert pipeline is not None
 
 
 def test_pipeline_run_with_mock_engine():
-    from finmind.pipeline.pipeline import AnalysisPipeline
+    from pipeline.pipeline import AnalysisPipeline
 
     pipeline = AnalysisPipeline(config={"max_workers": 2})
     mock_engine = MagicMock()
@@ -37,7 +37,7 @@ def test_pipeline_run_with_mock_engine():
 
 
 def test_pipeline_error_isolation():
-    from finmind.pipeline.pipeline import AnalysisPipeline
+    from pipeline.pipeline import AnalysisPipeline
 
     pipeline = AnalysisPipeline(config={"max_workers": 2})
     call_count = [0]
@@ -59,3 +59,4 @@ def test_pipeline_error_isolation():
     tickers = [r.ticker for r in results]
     assert "600519" in tickers
     assert "000858" in tickers
+

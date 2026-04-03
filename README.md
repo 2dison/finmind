@@ -1,6 +1,6 @@
 # FinMind - 融合多智能体的智能股票助手
 
-FinMind 是一个基于多智能体架构的智能股票分析系统，融合了 TradingAgents、ai-hedge-fund 和 daily_stock_analysis 三个开源项目的最佳实践。
+FinMind 是一个基于多智能体架构的智能股票分析系统，面向 A 股/港股/美股的研究、分析与自动化执行。
 
 ## 核心特性
 
@@ -109,21 +109,24 @@ Entry Layer (CLI / GitHub Actions)
 ## 项目结构
 
 ```
-finmind/
-├── config.py              # 全局配置
+.
+├── config.py                            # 全局配置
 ├── agents/
-│   ├── common/            # 共享数据结构、信号聚合、BM25 记忆
-│   ├── parallel/          # 并行名投顾 Agent 图
-│   ├── debate/            # 辩论式深度 Agent 图
-│   └── engine.py          # 统一分析引擎
-├── llm/                   # LangChain + LiteLLM 客户端
-├── data/                  # 数据源适配器
-│   └── fetchers/          # efinance / akshare / yfinance
-├── storage/               # SQLAlchemy ORM + Repository
-├── notification/          # 多渠道推送
-├── pipeline/              # 分析流水线
-├── scheduler/             # 定时调度器
-└── backtest/              # 回测引擎
+│   ├── common/                          # 共享数据结构、信号聚合、BM25 记忆
+│   ├── parallel/                        # 并行式 Agent 
+│   ├── debate/                          # 辩论式深度 Agent 
+│   └── engine.py                        # 统一分析引擎
+├── llm/                                 # LangChain + LiteLLM 客户端
+├── data/                                # 数据源适配器
+│   └── fetchers/                        # efinance / akshare / yfinance
+├── storage/                             # SQLAlchemy ORM + Repository
+├── notification/                        # 多渠道推送
+├── pipeline/                            # 分析流水线
+├── scheduler/                           # 定时调度器
+├── backtest/                            # 回测引擎
+├── tests/                               # 测试用例
+├── main.py                              # CLI 入口
+└── pyproject.toml
 ```
 
 ## 环境变量

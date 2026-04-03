@@ -1,4 +1,4 @@
-from finmind.agents.common.memory import FinancialSituationMemory
+﻿from agents.common.memory import FinancialSituationMemory
 
 
 def test_add_and_retrieve():
@@ -29,3 +29,4 @@ def test_memory_clear():
     mem.clear()
     assert len(mem) == 0
     assert mem.get_memories("test") == []
+

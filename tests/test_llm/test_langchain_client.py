@@ -1,6 +1,6 @@
-import pytest
+﻿import pytest
 from unittest.mock import patch, MagicMock
-from finmind.llm.langchain_client import LangChainClientFactory
+from llm.langchain_client import LangChainClientFactory
 
 
 def test_factory_creates_quick_model():
@@ -27,3 +27,4 @@ def test_factory_unsupported_provider_raises():
     factory = LangChainClientFactory(provider="unknown", quick_model="m1", deep_model="m2")
     with pytest.raises(ValueError, match="Unsupported provider"):
         factory.create_quick()
+

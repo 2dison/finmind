@@ -1,5 +1,5 @@
-import pytest
-from finmind.backtest.engine import BacktestEngine
+﻿import pytest
+from backtest.engine import BacktestEngine
 
 
 def make_sample_records(actions=None):
@@ -52,3 +52,4 @@ def test_backtest_metrics_fields():
     assert hasattr(metrics, "win_rate")
     assert hasattr(metrics, "trade_count")
     assert hasattr(metrics, "period")
+

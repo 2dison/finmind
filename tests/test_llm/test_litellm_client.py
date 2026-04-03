@@ -1,6 +1,6 @@
-import pytest
+﻿import pytest
 from unittest.mock import patch, MagicMock
-from finmind.llm.litellm_client import LiteLLMClient
+from llm.litellm_client import LiteLLMClient
 
 
 def test_complete_returns_content():
@@ -26,3 +26,4 @@ def test_complete_raises_when_all_fail():
         client = LiteLLMClient(model="model1", fallback_models=["model2"])
         with pytest.raises(RuntimeError, match="All LLM models failed"):
             client.complete([{"role": "user", "content": "Hello"}])
+

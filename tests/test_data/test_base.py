@@ -1,5 +1,5 @@
-import pytest
-from finmind.data.base import DataFetcherManager, detect_market, REQUIRED_OHLCV_COLUMNS
+﻿import pytest
+from data.base import DataFetcherManager, detect_market, REQUIRED_OHLCV_COLUMNS
 
 
 def test_detect_market_cn():
@@ -27,3 +27,4 @@ def test_required_columns():
     assert "date" in REQUIRED_OHLCV_COLUMNS
     assert "close" in REQUIRED_OHLCV_COLUMNS
     assert len(REQUIRED_OHLCV_COLUMNS) == 6
+

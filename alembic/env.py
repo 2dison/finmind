@@ -1,4 +1,4 @@
-import os
+﻿import os
 from logging.config import fileConfig
 from sqlalchemy import engine_from_config, pool
 from alembic import context
@@ -7,7 +7,7 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-from finmind.storage.models import Base
+from storage.models import Base
 target_metadata = Base.metadata
 
 
@@ -40,3 +40,4 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
+

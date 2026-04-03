@@ -1,8 +1,8 @@
-import pytest
+﻿import pytest
 import json
 from unittest.mock import MagicMock, patch
-from finmind.agents.engine import AnalysisEngine
-from finmind.agents.common.states import AnalystSignal, FinalDecision
+from agents.engine import AnalysisEngine
+from agents.common.states import AnalystSignal, FinalDecision
 
 
 def make_fake_state_with_decision():
@@ -48,3 +48,4 @@ def test_engine_returns_hold_on_llm_failure():
         result = engine.analyze("AAPL", "2024-01-15", mode="parallel")
     assert result.final_decision["action"] == "HOLD"
     assert result.ticker == "AAPL"
+

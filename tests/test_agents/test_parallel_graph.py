@@ -1,10 +1,10 @@
-import pytest
+﻿import pytest
 from unittest.mock import MagicMock, patch
-from finmind.agents.common.states import AgentState, AnalystSignal
+from agents.common.states import AgentState, AnalystSignal
 
 
 def make_fake_llm(direction="bullish", confidence=0.8):
-    """创建返回固定 JSON 的假 LLM"""
+    """鍒涘缓杩斿洖鍥哄畾 JSON 鐨勫亣 LLM"""
     import json
     fake_response = MagicMock()
     fake_response.content = json.dumps({
@@ -21,7 +21,7 @@ def make_fake_llm(direction="bullish", confidence=0.8):
 
 
 def test_warren_buffett_agent_returns_signal():
-    from finmind.agents.parallel.warren_buffett import warren_buffett_agent
+    from agents.parallel.warren_buffett import warren_buffett_agent
     llm = make_fake_llm("bullish", 0.85)
     state = AgentState(ticker="600519", trade_date="2024-01-15", market="CN")
     result = warren_buffett_agent(state, llm)
@@ -31,7 +31,7 @@ def test_warren_buffett_agent_returns_signal():
 
 
 def test_portfolio_manager_produces_final_decision():
-    from finmind.agents.parallel.portfolio_manager import portfolio_manager_agent
+    from agents.parallel.portfolio_manager import portfolio_manager_agent
     llm = make_fake_llm("bullish", 0.9)
     signals = [
         AnalystSignal("warren_buffett", "bullish", 0.9, "Strong moat"),
@@ -46,3 +46,4 @@ def test_portfolio_manager_produces_final_decision():
     result = portfolio_manager_agent(state, llm)
     assert "final_decision" in result
     assert result["final_decision"]["action"] in ("BUY", "HOLD", "SELL")
+

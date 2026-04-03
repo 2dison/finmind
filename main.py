@@ -20,7 +20,7 @@ console = Console()
 
 
 def _get_config():
-    from finmind.config import get_config
+    from config import get_config
     return get_config()
 
 
@@ -80,7 +80,7 @@ def analyze(
     ))
 
     with console.status("[bold green]正在分析中...") as status:
-        from finmind.pipeline.pipeline import AnalysisPipeline
+        from pipeline.pipeline import AnalysisPipeline
         pipeline = AnalysisPipeline(config=config)
         results = pipeline.run(
             ticker_list,
@@ -150,8 +150,8 @@ def schedule(
         console.print("[yellow]提示：SCHEDULE_ENABLED 未设置为 true，使用 --run-once 立即执行一次[/yellow]")
         raise typer.Exit(code=0)
 
-    from finmind.pipeline.pipeline import AnalysisPipeline
-    from finmind.scheduler.scheduler import FinMindScheduler
+    from pipeline.pipeline import AnalysisPipeline
+    from scheduler.scheduler import FinMindScheduler
 
     pipeline = AnalysisPipeline(config=config)
     scheduler = FinMindScheduler(pipeline=pipeline, config=config)
@@ -197,7 +197,7 @@ def backtest(
     ),
 ):
     """基于历史分析记录进行策略回测"""
-    from finmind.backtest.engine import BacktestEngine
+    from backtest.engine import BacktestEngine
 
     console.print(Panel(
         f"[bold]FinMind 回测[/bold]\n"
@@ -256,7 +256,7 @@ def market_review(
     config = _get_config()
 
     with console.status("[bold green]生成市场综述..."):
-        from finmind.pipeline.pipeline import AnalysisPipeline
+        from pipeline.pipeline import AnalysisPipeline
         pipeline = AnalysisPipeline(config=config)
         reviews = pipeline.run_market_review(markets=market_list, notify=notify)
 
@@ -292,9 +292,9 @@ def watchlist(
     config = _get_config()
     db_url = config.get("database_url", "sqlite:///finmind.db")
 
-    from finmind.storage.database import get_engine, get_session
-    from finmind.storage.models import Base
-    from finmind.storage.repositories.watchlist_repo import WatchlistRepository
+    from storage.database import get_engine, get_session
+    from storage.models import Base
+    from storage.repositories.watchlist_repo import WatchlistRepository
 
     engine = get_engine(db_url)
     Base.metadata.create_all(engine)

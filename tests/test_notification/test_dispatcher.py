@@ -1,5 +1,5 @@
-from finmind.notification.base import BaseChannel
-from finmind.notification.dispatcher import NotificationDispatcher
+﻿from notification.base import BaseChannel
+from notification.dispatcher import NotificationDispatcher
 
 
 class MockChannel(BaseChannel):
@@ -41,3 +41,4 @@ def test_dispatch_error_does_not_propagate():
     dispatcher = NotificationDispatcher()
     dispatcher.register_channel("fail", FailChannel())
     dispatcher.dispatch("Title", "Content")
+

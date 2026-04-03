@@ -1,7 +1,7 @@
-# tests/test_config.py
+﻿# tests/test_config.py
 import os
 import pytest
-from finmind.config import get_config, DEFAULT_CONFIG
+from config import get_config, DEFAULT_CONFIG
 
 
 def test_default_config_has_required_keys():
@@ -28,3 +28,4 @@ def test_env_overrides_default(monkeypatch):
 def test_data_vendors_cn_has_entries():
     config = get_config()
     assert len(config["data_vendors"]["CN"]) >= 3
+

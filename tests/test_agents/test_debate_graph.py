@@ -1,11 +1,11 @@
-import pytest
+﻿import pytest
 import json
 from unittest.mock import MagicMock
-from finmind.agents.common.states import AgentState, AnalystSignal, DebateEntry
+from agents.common.states import AgentState, AnalystSignal, DebateEntry
 
 
 def make_fake_llm(direction="bullish", confidence=0.8):
-    """创建返回固定 JSON 的假 LLM"""
+    """鍒涘缓杩斿洖鍥哄畾 JSON 鐨勫亣 LLM"""
     fake_response = MagicMock()
     fake_response.content = json.dumps({
         "direction": direction,
@@ -21,7 +21,7 @@ def make_fake_llm(direction="bullish", confidence=0.8):
 
 
 def test_bull_researcher_adds_entry():
-    from finmind.agents.debate.researchers.bull_researcher import bull_researcher_node
+    from agents.debate.researchers.bull_researcher import bull_researcher_node
     llm = MagicMock()
     llm.invoke.return_value = MagicMock(content="Strong growth potential")
     state = AgentState(ticker="600519", trade_date="2024-01-15", market="CN")
@@ -32,7 +32,7 @@ def test_bull_researcher_adds_entry():
 
 
 def test_bear_researcher_adds_entry():
-    from finmind.agents.debate.researchers.bear_researcher import bear_researcher_node
+    from agents.debate.researchers.bear_researcher import bear_researcher_node
     llm = MagicMock()
     llm.invoke.return_value = MagicMock(content="High valuation risk")
     state = AgentState(ticker="600519", trade_date="2024-01-15", market="CN")
@@ -42,7 +42,7 @@ def test_bear_researcher_adds_entry():
 
 
 def test_research_manager_produces_signal():
-    from finmind.agents.debate.managers.research_manager import research_manager_node
+    from agents.debate.managers.research_manager import research_manager_node
     llm = make_fake_llm("bullish", 0.7)
     state = AgentState(
         ticker="600519",
@@ -59,8 +59,8 @@ def test_research_manager_produces_signal():
 
 
 def test_reflection_stores_memory():
-    from finmind.agents.debate.reflection import reflect_and_remember
-    from finmind.agents.common.memory import FinancialSituationMemory
+    from agents.debate.reflection import reflect_and_remember
+    from agents.common.memory import FinancialSituationMemory
     mem = FinancialSituationMemory()
     state = AgentState(
         ticker="600519",
@@ -72,3 +72,4 @@ def test_reflection_stores_memory():
     assert len(mem) == 1
     results = mem.get_memories("600519 strong growth")
     assert len(results) >= 0
+

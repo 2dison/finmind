@@ -1,5 +1,5 @@
-import pytest
-from finmind.storage.database import get_engine, get_session
+﻿import pytest
+from storage.database import get_engine, get_session
 
 
 def test_get_engine_returns_engine():
@@ -11,3 +11,4 @@ def test_get_session_returns_session():
     engine = get_engine("sqlite:///:memory:")
     with get_session(engine) as session:
         assert session is not None
+

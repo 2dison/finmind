@@ -1,5 +1,5 @@
-from finmind.agents.common.states import AnalystSignal
-from finmind.agents.common.signal_aggregator import SignalAggregator
+﻿from agents.common.states import AnalystSignal
+from agents.common.signal_aggregator import SignalAggregator
 
 
 def _make_signal(name, direction, confidence):
@@ -47,3 +47,4 @@ def test_empty_signals_returns_hold():
     agg = SignalAggregator()
     decision = agg.aggregate([], strategy="confidence_weighted")
     assert decision["action"] == "HOLD"
+
