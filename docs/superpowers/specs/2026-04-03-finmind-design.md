@@ -168,6 +168,8 @@ finmind/
 │   │
 │   ├── data/                        # 数据层
 │   │   ├── base.py                  # BaseFetcher + DataFetcherManager
+│   │   ├── news.py                  # BaseNewsSearcher（tavily/serpapi）
+│   │   ├── cache.py                 # 数据缓存管理
 │   │   ├── fetchers/                # 各数据源实现
 │   │   │   ├── efinance_fetcher.py
 │   │   │   ├── akshare_fetcher.py
@@ -230,11 +232,50 @@ finmind/
 ```python
 @dataclass
 class AnalystSignal:
-    analyst_name: str       # 分析师名称
-    direction: str          # "bullish" / "bearish" / "neutral"
+    analyst_name: str
+    direction: Literal["bullish", "bearish", "neutral"]
     confidence: float       # 0.0 - 1.0
-    reasoning: str          # 分析理由
-    metrics: dict           # 附带指标数据
+    reasoning: str
+    metrics: dict[str, float | str]
+
+class FinalDecision(TypedDict):
+    action: Literal["BUY", "HOLD", "SELL"]
+    confidence: float
+    reasoning: str
+    position_size: float
+
+class DebateEntry(TypedDict):
+    round: int
+    speaker: str
+    stance: Literal["bullish", "bearish", "neutral"]
+    argument: str
+
+class AnalysisResult:
+    ticker: str
+    trade_date: str
+    market: str
+    mode: str               # "parallel" / "debate"
+    analyst_signals: list[AnalystSignal]
+    final_decision: FinalDecision
+    report_markdown: str
+    elapsed_seconds: float
+
+class MarketReview:
+    date: str
+    market: str             # "CN" / "HK" / "US"
+    summary: str
+    strategy_suggestion: str
+    report_markdown: str
+
+class BacktestResult:
+    ticker: str
+    period: str             # "2024-01-01 ~ 2024-12-31"
+    total_return: float
+    max_drawdown: float
+    sharpe_ratio: float
+    win_rate: float
+    trade_count: int
+    details_json: dict
 
 class AgentState(TypedDict):
     ticker: str
@@ -251,11 +292,11 @@ class AgentState(TypedDict):
     analyst_signals: list[AnalystSignal]
 
     # 辩论模式专用
-    debate_history: list[dict]
-    risk_debate_history: list[dict]
+    debate_history: list[DebateEntry]
+    risk_debate_history: list[DebateEntry]
 
     # 最终决策
-    final_decision: dict    # {action, confidence, reasoning, position_size}
+    final_decision: FinalDecision
 ```
 
 #### 5.1.2 名投顾并行模式（`agents/parallel/`）
@@ -323,7 +364,26 @@ Portfolio Manager → final_decision
 - `reflect_and_remember()` 基于收益反馈更新记忆库
 - 分析师用 LangChain Quick 模型，深度推理节点用 LangChain Deep 模型
 
-#### 5.1.4 统一引擎入口（`agents/engine.py`）
+#### 5.1.4 信号聚合（`agents/common/signal_aggregator.py`）
+
+```python
+class SignalAggregator:
+    def aggregate(
+        self,
+        signals: list[AnalystSignal],
+        strategy: str = "confidence_weighted",
+    ) -> FinalDecision:
+        """
+        聚合策略：
+        - confidence_weighted：按各信号 confidence 加权投票
+        - majority_vote：多数投票（bullish/bearish/neutral 计数）
+        - conservative：仅当 >70% 信号同向时给出 BUY/SELL，否则 HOLD
+        """
+```
+
+并行模式的 `portfolio_manager` 和辩论模式的 `portfolio_manager` 均通过 `SignalAggregator` 生成 `FinalDecision`，确保两种模式的输出逻辑一致。
+
+#### 5.1.5 统一引擎入口（`agents/engine.py`）
 
 ```python
 class AnalysisEngine:
@@ -392,10 +452,18 @@ class LiteLLMClient:
 
 ```python
 class DataFetcherManager:
-    def get_fetcher(self, ticker: str) -> BaseFetcher
+    def get_fetcher(self, ticker: str, market: str = "auto") -> BaseFetcher:
+        """
+        market: 'CN'/'HK'/'US'/'auto'
+        auto 模式识别规则：
+        - 纯数字 6 位且以 6/0/3 开头 → CN（如 600519, 000858, 300001）
+        - 纯数字 5 位 → HK（如 00700, 09988）
+        - 含字母 → US（如 AAPL, TSLA）
+        - 无法识别 → 抛出 ValueError，要求显式传入 market
+        """
 ```
 
-按 ticker 格式自动识别市场，按优先级链路由数据源，主源失败自动 fallback：
+按优先级链路由数据源，主源失败自动 fallback：
 
 | 市场 | 优先级链 |
 |------|---------|
@@ -403,22 +471,47 @@ class DataFetcherManager:
 | HK（港股）| longbridge → yfinance → akshare |
 | US（美股）| yfinance → longbridge |
 
-#### 5.3.2 统一数据接口（`data/base.py`）
+#### 5.3.2 统一金融数据接口（`data/base.py`）
 
 ```python
+REQUIRED_OHLCV_COLUMNS = ["date", "open", "high", "low", "close", "volume"]
+
 class BaseFetcher(ABC):
-    def get_stock_data(self, ticker, start_date, end_date) -> pd.DataFrame
+    def get_stock_data(self, ticker, start_date, end_date) -> pd.DataFrame:
+        """返回的 DataFrame 必须包含 REQUIRED_OHLCV_COLUMNS，date 列为 datetime 类型"""
     def get_indicators(self, ticker, indicators, date) -> dict
     def get_fundamentals(self, ticker) -> dict
-    def get_news(self, ticker, limit) -> list[dict]
     def get_balance_sheet(self, ticker) -> dict
     def get_cashflow(self, ticker) -> dict
     def get_income_statement(self, ticker) -> dict
 ```
 
-#### 5.3.3 Agent 数据工具（`data/tools.py`）
+#### 5.3.3 新闻搜索接口（`data/news.py`）
 
-封装为 LangChain `@tool` 装饰器函数，内部通过 `DataFetcherManager` 路由。Agent 调用无需关心底层数据源。
+新闻搜索（tavily/serpapi）与金融数据 API 的调用模式不同，独立抽象：
+
+```python
+class BaseNewsSearcher(ABC):
+    def search_stock_news(self, ticker: str, limit: int = 10) -> list[dict]
+    def search_market_news(self, keywords: list[str], limit: int = 10) -> list[dict]
+```
+
+实现：`TavilySearcher`、`SerpAPISearcher`。按 `NEWS_SEARCH_PROVIDER` 环境变量切换。
+
+#### 5.3.4 数据缓存策略
+
+| 数据类型 | 缓存方式 | TTL |
+|---------|---------|-----|
+| 历史 K 线（已收盘日期）| 本地 parquet 文件 | 永不过期 |
+| 当日实时行情 | 不缓存 | — |
+| 基本面/财报 | 本地 parquet 文件 | 24 小时 |
+| 新闻搜索结果 | 内存 | 1 小时 |
+
+缓存目录：`data_cache_dir`（默认 `./cache`），按 `{market}/{ticker}/` 子目录组织。
+
+#### 5.3.5 Agent 数据工具（`data/tools.py`）
+
+封装为 LangChain `@tool` 装饰器函数，内部通过 `DataFetcherManager` 和 `BaseNewsSearcher` 路由。Agent 调用无需关心底层数据源。
 
 ### 5.4 推送层
 
@@ -474,7 +567,7 @@ def get_engine():
 | `market_reviews` | date, market, review_md | 大盘复盘 |
 | `backtest_results` | ticker, strategy, period, metrics_json | 回测结果 |
 | `watchlist` | ticker, market, added_at, tags | 自选股列表 |
-| `config_store` | key, value_json, updated_at | 运行时配置持久化 |
+| `memory_entries` | ticker, date, situation_text, outcome, embedding_key | BM25 情景记忆（debate 模式）|
 
 ### 5.6 流水线与调度
 
@@ -564,10 +657,10 @@ DEFAULT_CONFIG = {
 
     # 调度
     "schedule_enabled": False,
-    "schedule_times": {
-        "CN": "15:30",
-        "HK": "16:30",
-        "US": "09:00",
+    "schedule_times": {           # 北京时间（CST, UTC+8）
+        "CN": "15:30",             # A 股收盘后
+        "HK": "16:30",             # 港股收盘后
+        "US": "05:30",             # 美股收盘后（美东 16:30 = 北京 05:30）
     },
 
     # 推送
@@ -584,7 +677,9 @@ DEFAULT_CONFIG = {
 }
 ```
 
-配置加载优先级：环境变量 > `.env` 文件 > `config_store` 表 > `DEFAULT_CONFIG`。
+配置加载优先级：环境变量 > `.env` 文件 > `DEFAULT_CONFIG`。
+
+一期不实现 `config_store` 表（运行时配置持久化），留到二期 Web 管理界面引入。
 
 支持 `_reload_config()` 热加载（定时调度场景下每次触发前重新读取 `.env`）。
 
@@ -687,20 +782,101 @@ CLI 框架：typer + rich。
 
 ---
 
-## 10. 错误处理策略
+## 10. 错误处理与限速策略
+
+### 10.1 错误处理
 
 | 场景 | 处理方式 |
 |------|---------|
 | 单只股票分析失败 | 捕获异常，记录日志，继续分析下一只，最终汇总失败信息告警推送 |
 | 数据源请求失败 | 按优先级链自动 fallback 到下一个数据源 |
+| 全数据源 fallback 失败 | 跳过该股票，记录到失败清单；部分数据缺失时 Agent 基于可用数据降级分析，报告中标注缺失项 |
 | LLM 调用失败 | LiteLLM 侧走 fallback 模型列表；LangChain 侧按配置重试 |
 | 推送渠道失败 | 单渠道失败不影响其他渠道，收集失败信息统一日志 |
 | 数据库连接失败 | 日志告警，分析结果仍输出到 CLI 和推送 |
 | GitHub Actions 超时 | timeout-minutes 保护，artifact 保存已完成的部分 |
 
+### 10.2 限速与重试策略
+
+使用 `tenacity` 库统一重试，各数据源独立 rate limiter：
+
+| 数据源/服务 | 限速策略 | 重试策略 |
+|------------|---------|---------|
+| tushare | 每分钟 200 次（按积分级别调整）| 指数退避，最多重试 3 次 |
+| akshare | 每秒 2 次（防反爬）| 固定间隔 1s，最多 3 次 |
+| LLM API | 按 provider 的 RPM/TPM 限制 | 指数退避，429 响应时等待 Retry-After |
+| 推送渠道 | 无主动限速 | 失败后重试 1 次，间隔 5s |
+
+### 10.3 Pipeline 并发模型
+
+Pipeline 遍历多只股票时使用 `concurrent.futures.ThreadPoolExecutor`：
+
+- 默认 `max_workers=3`（通过 `MAX_WORKERS` 环境变量配置）
+- 每个线程独立执行单只股票的完整分析链路
+- LLM 调用是 I/O 密集型，线程池足以满足并发需求
+- 推送层同样使用线程池并发推送所有渠道
+
 ---
 
-## 11. 二期预留接口
+## 11. 可观测性
+
+### 11.1 日志框架
+
+使用 `loguru` 作为日志框架：
+
+| 日志级别 | 使用场景 |
+|---------|---------|
+| `DEBUG` | LLM 调用详情（prompt/response 摘要）、数据源请求详情 |
+| `INFO` | 分析开始/完成、推送结果、调度触发 |
+| `WARNING` | 数据源 fallback、数据缺失降级、推送渠道失败 |
+| `ERROR` | 单只股票分析失败、全数据源失败、LLM 异常 |
+
+### 11.2 Trace ID
+
+每次 `AnalysisPipeline.run()` 调用生成唯一 `trace_id`，贯穿整个分析链路：
+
+```
+[trace_id=abc123] INFO  分析开始: 600519 mode=parallel
+[trace_id=abc123] DEBUG 数据获取: efinance → 成功
+[trace_id=abc123] DEBUG LLM 调用: warren_buffett → gpt-5.4-mini → 1.2s / 850 tokens
+[trace_id=abc123] INFO  分析完成: 600519 → BUY (confidence=0.78)
+```
+
+### 11.3 关键指标（可选）
+
+| 指标 | 说明 |
+|------|------|
+| `analysis_duration_seconds` | 单只股票分析总耗时 |
+| `llm_tokens_used` | 每次分析的 LLM token 消耗 |
+| `data_source_success_rate` | 各数据源的请求成功率 |
+| `notification_success_rate` | 各推送渠道成功率 |
+
+一期通过日志输出，二期可接入 Prometheus/Grafana。
+
+---
+
+## 12. 测试策略
+
+### 12.1 测试框架
+
+使用 `pytest` + `pytest-asyncio`。
+
+### 12.2 测试分层
+
+| 层次 | 覆盖范围 | Mock 策略 |
+|------|---------|----------|
+| **单元测试** | 信号聚合、市场识别、配置加载、数据格式验证 | 无外部依赖 |
+| **Agent 测试** | 各 Agent 的 prompt 构建与信号输出格式 | 使用 LangChain `FakeLLM` 或录制-回放 |
+| **数据层测试** | 各 fetcher 的返回格式验证 | Mock HTTP 请求（`responses` 库）|
+| **集成测试** | Pipeline 端到端（数据→分析→存储→推送）| 全 Mock（LLM + 数据源 + 推送渠道）|
+
+### 12.3 CI 中的测试
+
+GitHub Actions CI workflow 运行 `pytest`（不含需要 API Key 的集成测试），通过环境变量 `CI=true` 区分。
+
+---
+
+## 13. 二期预留接口
 
 为二期（Web + 对话）预留的扩展点，一期无需实现，但设计时避免阻塞：
 
