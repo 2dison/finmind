@@ -1,5 +1,4 @@
-﻿import pytest
-from unittest.mock import MagicMock, patch
+﻿from unittest.mock import MagicMock
 from agents.common.states import AgentState, AnalystSignal
 
 

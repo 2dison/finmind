@@ -1,5 +1,4 @@
-﻿import pytest
-from storage.database import get_engine, get_session
+﻿from storage.database import get_engine, get_session
 
 
 def test_get_engine_returns_engine():

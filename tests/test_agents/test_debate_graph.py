@@ -1,7 +1,6 @@
-﻿import pytest
-import json
+﻿import json
 from unittest.mock import MagicMock
-from agents.common.states import AgentState, AnalystSignal, DebateEntry
+from agents.common.states import AgentState, DebateEntry
 
 
 def make_fake_llm(direction="bullish", confidence=0.8):

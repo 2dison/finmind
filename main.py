@@ -1,6 +1,5 @@
 """FinMind CLI 入口"""
 import os
-import sys
 from datetime import datetime
 from typing import Optional
 
@@ -9,7 +8,6 @@ from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
 from rich.markdown import Markdown
-from rich import print as rprint
 
 app = typer.Typer(
     name="finmind",
@@ -79,7 +77,7 @@ def analyze(
         title="分析启动",
     ))
 
-    with console.status("[bold green]正在分析中...") as status:
+    with console.status("[bold green]正在分析中..."):
         from pipeline.pipeline import AnalysisPipeline
         pipeline = AnalysisPipeline(config=config)
         results = pipeline.run(

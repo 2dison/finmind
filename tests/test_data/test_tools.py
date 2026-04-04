@@ -1,27 +1,29 @@
-﻿import json
-import pytest
-from unittest.mock import patch, MagicMock
-import pandas as pd
+import json
+from unittest.mock import MagicMock
 
 
 def test_get_stock_data_tool_exists():
     from data.tools import get_stock_data
-    assert callable(get_stock_data)
+    assert hasattr(get_stock_data, "invoke")
+    assert callable(get_stock_data.invoke)
 
 
 def test_get_fundamentals_tool_exists():
     from data.tools import get_fundamentals
-    assert callable(get_fundamentals)
+    assert hasattr(get_fundamentals, "invoke")
+    assert callable(get_fundamentals.invoke)
 
 
 def test_get_news_tool_exists():
     from data.tools import get_news
-    assert callable(get_news)
+    assert hasattr(get_news, "invoke")
+    assert callable(get_news.invoke)
 
 
 def test_get_indicators_tool_exists():
     from data.tools import get_indicators
-    assert callable(get_indicators)
+    assert hasattr(get_indicators, "invoke")
+    assert callable(get_indicators.invoke)
 
 
 def test_get_stock_data_returns_json_on_error():

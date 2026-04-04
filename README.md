@@ -5,7 +5,7 @@ FinMind 是一个基于多智能体架构的智能股票分析系统，面向 A 
 ## 核心特性
 
 - **双模式 Agent 分析**：名投顾并行模式（巴菲特/芒格/彼得·林奇/凯西·伍德等）+ 辩论式深度模式（多空研究员 + 风险辩论）
-- **多数据源自动切换**：efinance / akshare / yfinance（A股/港股/美股）
+- **多数据源自动切换**：已实现 efinance / akshare / yfinance（A股/港股/美股）
 - **混合 LLM 策略**：LangChain（Agent 编排）+ LiteLLM（日常推送，支持故障转移）
 - **7 渠道推送**：企业微信 / 飞书 / Telegram / Discord / 邮件 / 钉钉 / 自定义 Webhook
 - **BM25 情景记忆**：辩论模式基于历史情境改进决策质量
@@ -134,7 +134,7 @@ Entry Layer (CLI / GitHub Actions)
 详见 `.env.example`，主要包括：
 
 - **LLM**: `LLM_PROVIDER`, `QUICK_MODEL`, `DEEP_MODEL`, `OPENAI_API_KEY`
-- **数据源**: `TUSHARE_TOKEN`, `LONGBRIDGE_APP_KEY`
+- **数据源（扩展可选）**: `TUSHARE_TOKEN`, `LONGBRIDGE_APP_KEY`
 - **搜索**: `TAVILY_API_KEY`
 - **推送**: `WECOM_WEBHOOK_URL`, `FEISHU_APP_ID`, `TELEGRAM_BOT_TOKEN`...
 - **数据库**: `DATABASE_URL` (默认 `sqlite:///finmind.db`)
@@ -144,8 +144,9 @@ Entry Layer (CLI / GitHub Actions)
 
 - **Agent 编排**: LangGraph + LangChain
 - **LLM 路由**: LiteLLM
-- **A股数据**: efinance, akshare, tushare, baostock
-- **港美股数据**: yfinance, longbridge
+- **A股数据（已实现）**: efinance, akshare
+- **港美股数据（已实现）**: yfinance
+- **扩展数据源（预留）**: tushare, baostock, pytdx, longbridge
 - **持久化**: SQLAlchemy + Alembic
 - **CLI**: typer + rich
 - **调度**: schedule + exchange-calendars

@@ -51,7 +51,7 @@ def portfolio_manager_node(state: AgentState, llm) -> dict:
             reasoning=data.get("reasoning", preliminary["reasoning"]),
             position_size=float(data.get("position_size", preliminary["position_size"])),
         )
-    except Exception as e:
+    except Exception:
         decision = preliminary
 
     return {"final_decision": decision}

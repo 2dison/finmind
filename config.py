@@ -24,9 +24,11 @@ DEFAULT_CONFIG = {
     "selected_analysts": [],
     "output_language": "Chinese",
     "data_vendors": {
-        "CN": ["efinance", "akshare", "tushare", "baostock", "pytdx"],
-        "HK": ["longbridge", "yfinance", "akshare"],
-        "US": ["yfinance", "longbridge"],
+        # 默认仅启用当前已实现并经过测试的数据源。
+        # tushare/baostock/pytdx/longbridge 为后续扩展项，可按需接入。
+        "CN": ["efinance", "akshare"],
+        "HK": ["yfinance", "akshare"],
+        "US": ["yfinance"],
     },
     "schedule_enabled": False,
     "schedule_times": {

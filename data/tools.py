@@ -1,6 +1,6 @@
 import json
 from langchain_core.tools import tool
-from data.base import DataFetcherManager, detect_market
+from data.base import DataFetcherManager
 
 _manager = DataFetcherManager()
 

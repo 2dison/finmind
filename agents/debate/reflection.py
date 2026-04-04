@@ -21,7 +21,7 @@ def reflect_and_remember(
         actual_return: 实际收益率（如 0.15 表示 +15%，-0.05 表示 -5%）
         memory: 情景记忆实例，默认使用全局实例
     """
-    mem = memory or _global_memory
+    mem = memory if memory is not None else _global_memory
     ticker = state.get("ticker", "")
     trade_date = state.get("trade_date", "")
     final_decision = state.get("final_decision", {})

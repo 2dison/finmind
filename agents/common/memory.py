@@ -18,7 +18,7 @@ class FinancialSituationMemory:
         tokenized_query = query.lower().split()
         scores = self._bm25.get_scores(tokenized_query)
         top_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:top_k]
-        return [self._situations[i] for i in top_indices if scores[i] > 0]
+        return [self._situations[i] for i in top_indices]
 
     def clear(self):
         self._situations = []

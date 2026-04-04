@@ -18,7 +18,6 @@ class YfinanceFetcher(BaseFetcher):
             if "date" not in df.columns and "datetime" in df.columns:
                 df = df.rename(columns={"datetime": "date"})
             df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
-            available = [c for c in REQUIRED_OHLCV_COLUMNS if c in df.columns]
             missing = [c for c in REQUIRED_OHLCV_COLUMNS if c not in df.columns]
             for col in missing:
                 df[col] = None

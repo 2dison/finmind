@@ -1,5 +1,3 @@
-﻿import pytest
-import json
 from unittest.mock import MagicMock, patch
 from agents.engine import AnalysisEngine
 from agents.common.states import AnalystSignal, FinalDecision
@@ -33,8 +31,8 @@ def test_engine_with_mock_graph():
     mock_factory.create_quick.return_value = MagicMock()
     mock_factory.create_deep.return_value = MagicMock()
 
-    with patch("finmind.agents.engine.AnalysisEngine._get_llms", return_value=(MagicMock(), MagicMock())):
-        with patch("finmind.agents.parallel.graph.build_parallel_graph", return_value=mock_graph):
+    with patch("agents.engine.AnalysisEngine._get_llms", return_value=(MagicMock(), MagicMock())):
+        with patch("agents.parallel.graph.build_parallel_graph", return_value=mock_graph):
             result = engine.analyze("600519", "2024-01-15", mode="parallel")
 
     assert result.final_decision["action"] in ("BUY", "HOLD", "SELL")
@@ -44,7 +42,7 @@ def test_engine_with_mock_graph():
 
 def test_engine_returns_hold_on_llm_failure():
     engine = AnalysisEngine()
-    with patch("finmind.agents.engine.AnalysisEngine._get_llms", side_effect=Exception("LLM failed")):
+    with patch("agents.engine.AnalysisEngine._get_llms", side_effect=Exception("LLM failed")):
         result = engine.analyze("AAPL", "2024-01-15", mode="parallel")
     assert result.final_decision["action"] == "HOLD"
     assert result.ticker == "AAPL"

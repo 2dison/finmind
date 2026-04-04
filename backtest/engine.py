@@ -1,8 +1,7 @@
 """回测引擎 - 基于历史分析记录模拟交易策略绩效"""
 from __future__ import annotations
 import math
-from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass
 from loguru import logger
 from agents.common.states import BacktestMetrics
 
@@ -69,7 +68,6 @@ class BacktestEngine:
             trade_date = record["trade_date"]
             decision = record.get("decision_json", {})
             action = decision.get("action", "HOLD")
-            confidence = float(decision.get("confidence", 0.5))
             position_size = float(decision.get("position_size", 0.05))
 
             if action == "HOLD":

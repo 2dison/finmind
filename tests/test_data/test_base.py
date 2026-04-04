@@ -1,5 +1,5 @@
 ﻿import pytest
-from data.base import DataFetcherManager, detect_market, REQUIRED_OHLCV_COLUMNS
+from data.base import detect_market, REQUIRED_OHLCV_COLUMNS
 
 
 def test_detect_market_cn():

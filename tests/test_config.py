@@ -1,6 +1,4 @@
-﻿# tests/test_config.py
-import os
-import pytest
+# tests/test_config.py
 from config import get_config, DEFAULT_CONFIG
 
 
@@ -27,5 +25,7 @@ def test_env_overrides_default(monkeypatch):
 
 def test_data_vendors_cn_has_entries():
     config = get_config()
-    assert len(config["data_vendors"]["CN"]) >= 3
+    assert len(config["data_vendors"]["CN"]) >= 2
+    assert "efinance" in config["data_vendors"]["CN"]
+    assert "akshare" in config["data_vendors"]["CN"]
 

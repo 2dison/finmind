@@ -1,5 +1,4 @@
-﻿import pytest
-from backtest.engine import BacktestEngine
+﻿from backtest.engine import BacktestEngine
 
 
 def make_sample_records(actions=None):

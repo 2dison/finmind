@@ -10,6 +10,16 @@
 
 **Spec:** `docs/superpowers/specs/2026-04-03-finmind-design.md`
 
+## Progress Snapshot (2026-04-04)
+
+- [x] 核心架构代码已落地：agents / llm / data / storage / notification / pipeline / scheduler / backtest / CLI
+- [x] CI 已新增质量门禁：smoke + mojibake + ruff + 全量测试
+- [x] Alembic 已补齐基线迁移：`alembic/versions/0001_initial_schema.py`
+- [x] 测试命名空间与扁平化目录对齐（去除 `finmind.*` 旧 patch 路径）
+- [x] 配置与文档已对齐当前已实现数据源（efinance / akshare / yfinance）
+- [x] 新增最小端到端回归（pipeline -> sqlite 持久化）
+- [ ] 待 CI 运行验证（当前本地 shell 环境不可用 python 命令）
+
 ---
 
 ## File Structure

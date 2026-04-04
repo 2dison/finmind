@@ -1,7 +1,7 @@
 ﻿import pytest
 from datetime import date
 from storage.database import get_engine, get_session
-from storage.models import Base, AnalysisRecord, Watchlist
+from storage.models import Base
 from storage.repositories.analysis_repo import AnalysisRepository
 from storage.repositories.watchlist_repo import WatchlistRepository
 

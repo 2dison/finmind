@@ -1,18 +1,17 @@
-﻿import pytest
 import pandas as pd
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 from data.fetchers.efinance_fetcher import EfinanceFetcher
 from data.base import REQUIRED_OHLCV_COLUMNS
 
 
 def test_get_stock_data_returns_dataframe():
     mock_df = pd.DataFrame({
-        "鏃ユ湡": ["2024-01-15"],
-        "寮€鐩?: [1800.0],
-        "鏈€楂?: [1830.0],
-        "鏈€浣?: [1790.0],
-        "鏀剁洏": [1820.0],
-        "鎴愪氦閲?: [12345],
+        "日期": ["2024-01-15"],
+        "开盘": [1800.0],
+        "最高": [1830.0],
+        "最低": [1790.0],
+        "收盘": [1820.0],
+        "成交量": [12345],
     })
     with patch("efinance.stock.get_quote_history", return_value=mock_df):
         fetcher = EfinanceFetcher()
