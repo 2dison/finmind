@@ -42,6 +42,7 @@ htmlcov/
 # Data & cache
 cache/
 results/
+.reference/
 *.db
 *.parquet
 *.csv
