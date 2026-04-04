@@ -75,6 +75,101 @@ jobs:
           echo "tickers=$TICKERS" >> $GITHUB_OUTPUT
           echo "Using tickers: $TICKERS"
 
+      - name: Secrets preflight
+        env:
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || 'openai' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          LITELLM_API_KEY: ${{ secrets.LITELLM_API_KEY }}
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_CHAT_ID: ${{ secrets.FEISHU_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_RECEIVERS: ${{ secrets.EMAIL_RECEIVERS }}
+          DINGTALK_WEBHOOK_URL: ${{ secrets.DINGTALK_WEBHOOK_URL }}
+          CUSTOM_WEBHOOK_URL: ${{ secrets.CUSTOM_WEBHOOK_URL }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+          LONGBRIDGE_APP_KEY: ${{ secrets.LONGBRIDGE_APP_KEY }}
+        run: |
+          set -e
+          missing=()
+          case "$LLM_PROVIDER" in
+            openai)
+              [ -n "$OPENAI_API_KEY" ] || missing+=("OPENAI_API_KEY")
+              ;;
+            anthropic)
+              [ -n "$ANTHROPIC_API_KEY" ] || missing+=("ANTHROPIC_API_KEY")
+              ;;
+            google)
+              [ -n "$GOOGLE_API_KEY" ] || missing+=("GOOGLE_API_KEY")
+              ;;
+            *)
+              # 默认走 openai，非内置 provider 至少需要一个可用 key
+              if [ -z "$OPENAI_API_KEY" ] && [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$GOOGLE_API_KEY" ] && [ -z "$LITELLM_API_KEY" ]; then
+                missing+=("OPENAI_API_KEY|ANTHROPIC_API_KEY|GOOGLE_API_KEY|LITELLM_API_KEY")
+              fi
+              ;;
+          esac
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Missing required secrets: ${missing[*]}"
+            exit 1
+          fi
+
+          [ -n "$TAVILY_API_KEY" ] || echo "::warning::TAVILY_API_KEY not set, news retrieval may degrade."
+          [ -n "$TUSHARE_TOKEN" ] || echo "::warning::TUSHARE_TOKEN not set, optional CN data source disabled."
+          [ -n "$LONGBRIDGE_APP_KEY" ] || echo "::warning::LONGBRIDGE_APP_KEY not set, optional HK/US data source disabled."
+
+      - name: Runtime configuration summary
+        env:
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || 'openai' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_CHAT_ID: ${{ secrets.FEISHU_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DINGTALK_WEBHOOK_URL: ${{ secrets.DINGTALK_WEBHOOK_URL }}
+          CUSTOM_WEBHOOK_URL: ${{ secrets.CUSTOM_WEBHOOK_URL }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          TUSHARE_TOKEN: ${{ secrets.TUSHARE_TOKEN }}
+          LONGBRIDGE_APP_KEY: ${{ secrets.LONGBRIDGE_APP_KEY }}
+        run: |
+          echo "LLM_PROVIDER=$LLM_PROVIDER"
+          [ -n "$OPENAI_API_KEY" ] && echo "OPENAI_API_KEY=configured" || echo "OPENAI_API_KEY=missing"
+          [ -n "$ANTHROPIC_API_KEY" ] && echo "ANTHROPIC_API_KEY=configured" || echo "ANTHROPIC_API_KEY=missing"
+          [ -n "$GOOGLE_API_KEY" ] && echo "GOOGLE_API_KEY=configured" || echo "GOOGLE_API_KEY=missing"
+          [ -n "$TAVILY_API_KEY" ] && echo "TAVILY_API_KEY=configured" || echo "TAVILY_API_KEY=missing"
+          [ -n "$TUSHARE_TOKEN" ] && echo "TUSHARE_TOKEN=configured" || echo "TUSHARE_TOKEN=missing"
+          [ -n "$LONGBRIDGE_APP_KEY" ] && echo "LONGBRIDGE_APP_KEY=configured" || echo "LONGBRIDGE_APP_KEY=missing"
+          [ -n "$WECOM_WEBHOOK_URL" ] && echo "WECOM_WEBHOOK_URL=configured" || echo "WECOM_WEBHOOK_URL=missing"
+          if [ -n "$FEISHU_APP_ID" ] && [ -n "$FEISHU_APP_SECRET" ] && [ -n "$FEISHU_CHAT_ID" ]; then
+            echo "FEISHU=configured"
+          else
+            echo "FEISHU=missing_or_partial"
+          fi
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            echo "TELEGRAM=configured"
+          else
+            echo "TELEGRAM=missing_or_partial"
+          fi
+          [ -n "$DISCORD_WEBHOOK_URL" ] && echo "DISCORD_WEBHOOK_URL=configured" || echo "DISCORD_WEBHOOK_URL=missing"
+          [ -n "$DINGTALK_WEBHOOK_URL" ] && echo "DINGTALK_WEBHOOK_URL=configured" || echo "DINGTALK_WEBHOOK_URL=missing"
+          [ -n "$CUSTOM_WEBHOOK_URL" ] && echo "CUSTOM_WEBHOOK_URL=configured" || echo "CUSTOM_WEBHOOK_URL=missing"
+
       - name: Random delay (avoid rate limits)
         run: |
           DELAY=$((RANDOM % 120))

@@ -47,6 +47,24 @@ longbridge = ["longbridge>=2.0.0"]
 [project.scripts]
 finmind = "main:app"
 
+[tool.setuptools.packages.find]
+include = [
+    "agents*",
+    "backtest*",
+    "data*",
+    "llm*",
+    "notification*",
+    "pipeline*",
+    "scheduler*",
+    "storage*",
+]
+exclude = [
+    "tests*",
+    "docs*",
+    "scripts*",
+    "alembic*",
+]
+
 [build-system]
 requires = ["setuptools>=80.0.0"]
 build-backend = "setuptools.build_meta"
