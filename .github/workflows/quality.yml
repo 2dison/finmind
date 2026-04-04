@@ -27,7 +27,7 @@ jobs:
         run: pytest tests/test_scripts/test_check_mojibake.py
 
       - name: Run smoke tests
-        run: pytest tests/test_smoke/test_core_smoke.py
+        run: pytest tests/test_smoke/
 
       - name: Run mojibake scan
         run: python scripts/check_mojibake.py
