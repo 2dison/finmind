@@ -100,10 +100,16 @@ python main.py analyze 600519 --mode parallel --no-notify
 
 ### 最小可跑示例
 
-只配置这两项即可开始定时运行：
+定时跑通至少需要 **`STOCK_LIST`**，以及 **与 `LLM_PROVIDER` 对应的模型密钥**（未配置 `LLM_PROVIDER` 时 workflow 视为 `openai`，与 `.github/workflows/daily_analysis.yml` 的 preflight 一致）：
 
-- `OPENAI_API_KEY`
-- `STOCK_LIST`
+| `LLM_PROVIDER`（可省略） | 除 `STOCK_LIST` 外至少再配 |
+| --- | --- |
+| 省略或 `openai` | `OPENAI_API_KEY` |
+| `anthropic` | `ANTHROPIC_API_KEY` |
+| `google` | `GOOGLE_API_KEY` |
+| 其它自定义值 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_API_KEY` / `LITELLM_API_KEY` 中**任选一个** |
+
+建议同时显式设置 `LLM_PROVIDER`，并把 `QUICK_MODEL`、`DEEP_MODEL` 改成该厂商下真实存在的模型名，避免默认 OpenAI 模型名与当前供应商不一致。
 
 > 说明：  
 > - 可选项缺失不会阻断主流程，workflow 会输出 warning。  
@@ -242,3 +248,7 @@ python -m ruff check .
 ## License
 
 MIT License
+
+## ⚠️ 免责声明
+
+本项目仅供学习和研究使用，不构成任何投资建议。股市有风险，投资需谨慎。作者不对使用本项目产生的任何损失负责。
