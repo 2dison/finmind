@@ -53,51 +53,50 @@ python main.py analyze 600519 --mode parallel --no-notify
 
 ### 必填（阻断运行）
 
-| Secret | 何时必填 | 说明 |
-|---|---|
-| `OPENAI_API_KEY` | `LLM_PROVIDER=openai`（默认） | OpenAI API Key |
-| `ANTHROPIC_API_KEY` | `LLM_PROVIDER=anthropic` | Anthropic API Key |
-| `GOOGLE_API_KEY` | `LLM_PROVIDER=google` | Google API Key |
+| Secret | 何时必填 | 说明 | 如何获取 |
+| --- | --- | --- | --- |
+| `OPENAI_API_KEY` | `LLM_PROVIDER=openai`（默认） | OpenAI 调用密钥 | [创建 API Key](https://platform.openai.com/api-keys) |
+| `ANTHROPIC_API_KEY` | `LLM_PROVIDER=anthropic` | Anthropic 调用密钥 | [Console 密钥](https://console.anthropic.com/settings/keys) |
+| `GOOGLE_API_KEY` | `LLM_PROVIDER=google` | Google AI（Gemini 等）密钥 | [AI Studio 获取密钥](https://aistudio.google.com/apikey) |
 
-> 如果你把 `LLM_PROVIDER` 设为其他值（自定义 provider），请至少保证以下四者之一存在：  
-> `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_API_KEY` / `LITELLM_API_KEY`
+> 若 `LLM_PROVIDER` 为自定义值，请至少配置以下**之一**：`OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_API_KEY` / `LITELLM_API_KEY`（获取方式见上表与下表「LiteLLM」行）。
 
 ### 推荐（实用）
 
-| Secret | 推荐原因 |
-|---|---|
-| `LLM_PROVIDER` | 显式指定模型供应商，避免默认值歧义 |
-| `QUICK_MODEL` | 控制轻量分析成本与速度（默认 `gpt-4.1-mini`） |
-| `DEEP_MODEL` | 控制深度分析质量（默认 `gpt-4.1`） |
-| `LITELLM_MODEL` | 控制 LiteLLM 调用模型，影响市场综述等任务 |
-| `LITELLM_API_KEY` | 使用 LiteLLM 路由时建议配置 |
-| `STOCK_LIST` | 定时任务默认股票列表（如 `600519,000858,300750`） |
-| `US_STOCK_LIST` | 手动触发美股任务时的默认列表（如 `AAPL,MSFT,NVDA`） |
+| Secret | 推荐原因 | 如何获取 / 参考 |
+| --- | --- | --- |
+| `LLM_PROVIDER` | 显式指定模型供应商，避免默认值歧义 | 文本值，无密钥；与上表厂商密钥对应 |
+| `QUICK_MODEL` | 轻量分析成本与速度（默认 `gpt-4.1-mini`） | 见所选用供应商的模型列表（如 [OpenAI 模型](https://platform.openai.com/docs/models)） |
+| `DEEP_MODEL` | 深度分析质量（默认 `gpt-4.1`） | 同上 |
+| `LITELLM_MODEL` | LiteLLM 路由模型，影响市场综述等 | [支持的模型与供应商](https://docs.litellm.ai/docs/providers) |
+| `LITELLM_API_KEY` | 使用 LiteLLM 代理/路由时建议配置 | [LiteLLM 密钥与环境变量](https://docs.litellm.ai/docs/set_keys) |
+| `STOCK_LIST` | 定时任务默认 A 股列表（如 `600519,000858,300750`） | 自填代码，逗号分隔 |
+| `US_STOCK_LIST` | 手动美股任务默认列表（如 `AAPL,MSFT,NVDA`） | 自填代码，逗号分隔 |
 
 ### 可选（增强，不阻断主流程）
 
 #### 搜索与扩展数据
 
-| Secret | 作用 |
-|---|---|
-| `TAVILY_API_KEY` | 新闻检索增强（缺失时仅降级） |
-| `SERPAPI_API_KEY` | 扩展搜索支持 |
-| `TUSHARE_TOKEN` | 扩展 A 股数据源 |
-| `LONGBRIDGE_APP_KEY` | 扩展港美股数据源 |
-| `LONGBRIDGE_APP_SECRET` | Longbridge 鉴权 |
-| `LONGBRIDGE_ACCESS_TOKEN` | Longbridge 访问令牌 |
+| Secret | 作用 | 如何获取 |
+| --- | --- | --- |
+| `TAVILY_API_KEY` | 新闻检索增强（缺失时降级） | [Tavily Dashboard](https://app.tavily.com/) · [文档](https://docs.tavily.com/) |
+| `SERPAPI_API_KEY` | 扩展搜索 | [管理 API Key](https://serpapi.com/manage-api-key) |
+| `TUSHARE_TOKEN` | 扩展 A 股数据源 | [接口文档 · token](https://tushare.pro/document/1?doc_id=13) |
+| `LONGBRIDGE_APP_KEY` | Longbridge OpenAPI 应用 | [申请 OpenAPI（含 App Key/Secret）](https://open.longbridge.com/docs/how-to-get-api-key) |
+| `LONGBRIDGE_APP_SECRET` | 与 App Key 配对 | 同上（控制台一并下发） |
+| `LONGBRIDGE_ACCESS_TOKEN` | 访问令牌 | [鉴权与令牌](https://open.longbridge.com/docs)（按控制台引导生成） |
 
 #### 通知渠道
 
-| Secret | 作用 |
-|---|---|
-| `WECOM_WEBHOOK_URL` | 企业微信机器人推送 |
-| `FEISHU_APP_ID` / `FEISHU_APP_SECRET` / `FEISHU_CHAT_ID` | 飞书推送（三项需配齐） |
-| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | Telegram 推送（两项需配齐） |
-| `DISCORD_WEBHOOK_URL` | Discord 推送 |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `EMAIL_RECEIVERS` | 邮件推送 |
-| `DINGTALK_WEBHOOK_URL` / `DINGTALK_SECRET` | 钉钉推送（secret 可选） |
-| `CUSTOM_WEBHOOK_URL` | 自定义 webhook 推送 |
+| Secret | 作用 | 如何获取 |
+| --- | --- | --- |
+| `WECOM_WEBHOOK_URL` | 企业微信群机器人推送 | [群机器人 Webhook 说明](https://developer.work.weixin.qq.com/document/path/91770) |
+| `FEISHU_APP_ID` / `FEISHU_APP_SECRET` / `FEISHU_CHAT_ID` | 飞书应用机器人推送（三项需配齐） | [5 分钟接入机器人](https://open.feishu.cn/document/home/develop-a-bot-in-5-minutes/introduction) · [术语与凭证](https://open.feishu.cn/document/ukTMukTMukTM/ukTM5UjL5ETO14SOxkTN/terminology) |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | Telegram 推送（两项需配齐） | [Bot 接入教程](https://core.telegram.org/bots/tutorial) · [Bot API](https://core.telegram.org/bots/api) |
+| `DISCORD_WEBHOOK_URL` | Discord 频道 Webhook 推送 | [Webhook 简介](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `EMAIL_RECEIVERS` | 通过 SMTP 发邮件 | 使用邮箱服务商提供的 SMTP 参数；示例：[Gmail/Workspace](https://support.google.com/mail/answer/7126229) · [QQ 邮箱](https://service.mail.qq.com/cgi-bin/help?subtype=1&id=28&no=1001256) |
+| `DINGTALK_WEBHOOK_URL` / `DINGTALK_SECRET` | 钉钉自定义机器人（`DINGTALK_SECRET` 可选） | [自定义机器人接入](https://open.dingtalk.com/document/orgapp/custom-robot-access) |
+| `CUSTOM_WEBHOOK_URL` | 任意可 POST 的接收地址 | 自建服务或第三方聚合；约定与 workflow 中 payload 一致即可 |
 
 ### 最小可跑示例
 
