@@ -234,6 +234,8 @@ python -m pytest tests/ -v --tb=short
 
 ## 开发与贡献
 
+欢迎提交 PR，一起完善数据源、智能体、报告格式、通知渠道和自动化流程。详细说明见 [参与贡献](CONTRIBUTING.md)。
+
 ### 本地开发建议
 
 ```bash
