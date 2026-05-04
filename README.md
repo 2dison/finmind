@@ -1,20 +1,32 @@
 # FinMind - 多智能体股票分析与定时推送
 
-FinMind 是一个面向 A 股 / 港股 / 美股的多智能体股票分析系统。  
-你可以用它做单次分析，也可以通过 GitHub Actions + Secrets 配置实现自动定时分析与通知推送。
+FinMind 是一个面向 **A 股 / 港股 / 美股** 的自动化股票研究助手。它把多智能体分析、行情数据获取、定时任务、报告沉淀和多渠道通知整合到一个可本地运行、也可托管在 GitHub Actions 的轻量系统里。
+
+你可以把它当作「每天自动跑的投研助理」：收盘后按自选股列表拉取数据，调用多种投资风格的智能体生成观点，再把结果推送到企业微信、飞书、Telegram、Discord、邮件或自定义 Webhook。
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](pyproject.toml)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Quality Checks](https://img.shields.io/badge/CI-Quality%20Checks-2088FF?logo=github-actions&logoColor=white)](.github/workflows/quality.yml)
 [![Daily Workflow](https://img.shields.io/badge/Workflow-Daily%20Analysis-6f42c1?logo=github-actions&logoColor=white)](.github/workflows/daily_analysis.yml)
 
+## 项目特点
+
+| 特点 | 说明 |
+| --- | --- |
+| **多智能体投研视角** | 支持并行名投顾模式与多空辩论模式，不只给单一结论，而是输出不同投资框架下的观点与风险。 |
+| **覆盖多市场数据** | 面向 A 股 / 港股 / 美股，已接入 `efinance`、`akshare`、`yfinance`，并预留 Tushare、Longbridge 等扩展入口。 |
+| **自动化定时运行** | 可通过 GitHub Actions 在工作日收盘后自动分析，无需本地电脑常驻；Secrets 预检会提前提示缺失配置。 |
+| **多渠道推送** | 分析结果可推送到企业微信、飞书、Telegram、Discord、邮件、钉钉或自定义 Webhook。 |
+| **可审计、可沉淀** | 支持 Markdown 报告、数据库存储、workflow artifact 上传，方便复盘、回测和长期跟踪。 |
+| **工程化可维护** | 提供 CLI、测试、ruff、CI、Alembic 基线迁移与可编辑安装，适合二次开发和持续迭代。 |
+
 ## 快速导航
 
 |   |   |   |
 |---|---|---|
 | [30 秒快速开始](#30-秒快速开始) | [GitHub Secrets 配置](#github-secrets-配置) | [CLI 常用命令](#cli-常用命令) |
-| [核心能力](#核心能力) | [架构与项目结构](#架构与项目结构) | [配置详解](#配置详解) |
-| [验证与排障](#验证与排障) | [开发与贡献](#开发与贡献) | [更新日志](#更新日志精简) |
+| [项目特点](#项目特点) | [核心能力](#核心能力) | [架构与项目结构](#架构与项目结构) |
+| [配置详解](#配置详解) | [验证与排障](#验证与排障) | [开发与贡献](#开发与贡献) |
 
 ## 核心能力
 
