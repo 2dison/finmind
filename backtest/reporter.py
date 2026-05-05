@@ -9,6 +9,21 @@ import pandas as pd
 from agents.common.states import BacktestMetrics
 from backtest.types import EquityPoint, TradeRecord
 
+TRADE_COLUMNS = [
+    "ticker",
+    "entry_date",
+    "exit_date",
+    "entry_price",
+    "exit_price",
+    "action",
+    "position_size",
+    "shares",
+    "pnl",
+    "pnl_pct",
+    "exit_reason",
+]
+EQUITY_COLUMNS = ["date", "cash", "position_value", "total_value", "drawdown"]
+
 
 class BacktestReporter:
     def __init__(self, output_dir: str | Path):
@@ -32,8 +47,8 @@ class BacktestReporter:
             json.dumps({"params": params, "metrics": asdict(metrics)}, ensure_ascii=False, indent=2, default=str),
             encoding="utf-8",
         )
-        pd.DataFrame([asdict(trade) for trade in trades]).to_csv(trades_csv, index=False)
-        pd.DataFrame([asdict(point) for point in equity_curve]).to_csv(equity_csv, index=False)
+        pd.DataFrame([asdict(trade) for trade in trades], columns=TRADE_COLUMNS).to_csv(trades_csv, index=False)
+        pd.DataFrame([asdict(point) for point in equity_curve], columns=EQUITY_COLUMNS).to_csv(equity_csv, index=False)
         return {
             "markdown": markdown,
             "summary_json": summary_json,

@@ -1,4 +1,7 @@
+import json
 from pathlib import Path
+
+import pandas as pd
 
 from agents.common.states import BacktestMetrics
 from backtest.reporter import BacktestReporter
@@ -17,4 +20,65 @@ def test_reporter_writes_markdown_json_and_csv(tmp_path: Path):
     assert paths["summary_json"].exists()
     assert paths["trades_csv"].exists()
     assert paths["equity_csv"].exists()
-    assert "回测摘要" in paths["markdown"].read_text(encoding="utf-8")
+
+    summary = json.loads(paths["summary_json"].read_text(encoding="utf-8"))
+    assert summary["params"] == {"ticker": "600519"}
+    assert summary["metrics"]["ticker"] == "600519"
+    assert summary["metrics"]["total_return"] == 0.1
+    assert summary["metrics"]["details"]["final_capital"] == 110000
+
+    trades_frame = pd.read_csv(paths["trades_csv"])
+    assert list(trades_frame.columns) == [
+        "ticker",
+        "entry_date",
+        "exit_date",
+        "entry_price",
+        "exit_price",
+        "action",
+        "position_size",
+        "shares",
+        "pnl",
+        "pnl_pct",
+        "exit_reason",
+    ]
+    assert str(trades_frame.loc[0, "ticker"]) == "600519"
+    assert trades_frame.loc[0, "action"] == "BUY"
+    assert trades_frame.loc[0, "pnl"] == 1000
+
+    equity_frame = pd.read_csv(paths["equity_csv"])
+    assert list(equity_frame.columns) == ["date", "cash", "position_value", "total_value", "drawdown"]
+    assert equity_frame.loc[1, "date"] == "2024-01-05"
+    assert equity_frame.loc[1, "total_value"] == 101000
+
+    markdown = paths["markdown"].read_text(encoding="utf-8")
+    assert "回测摘要" in markdown
+    assert "参数配置" in markdown
+    assert "600519" in markdown
+    assert "+10.00%" in markdown
+    assert "110,000.00" in markdown
+
+
+def test_reporter_writes_empty_csv_schemas(tmp_path: Path):
+    metrics = BacktestMetrics("600519", "2024-01-02 ~ 2024-01-05", 0.0, 0.0, 0.0, 0.0, 0)
+
+    paths = BacktestReporter(tmp_path).write_all(metrics, [], [], {"ticker": "600519"})
+
+    trades_frame = pd.read_csv(paths["trades_csv"])
+    assert list(trades_frame.columns) == [
+        "ticker",
+        "entry_date",
+        "exit_date",
+        "entry_price",
+        "exit_price",
+        "action",
+        "position_size",
+        "shares",
+        "pnl",
+        "pnl_pct",
+        "exit_reason",
+    ]
+    assert trades_frame.empty
+
+    equity_frame = pd.read_csv(paths["equity_csv"])
+    assert list(equity_frame.columns) == ["date", "cash", "position_value", "total_value", "drawdown"]
+    assert equity_frame.empty
