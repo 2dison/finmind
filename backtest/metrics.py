@@ -40,10 +40,11 @@ class MetricsCalculator:
                 "losing_trades": sum(1 for trade in trades if trade.pnl <= 0),
                 "avg_pnl_pct": round(sum(trade.pnl_pct for trade in trades) / len(trades), 4) if trades else 0.0,
                 "avg_holding_days": round(avg_holding_days, 2),
+                "sharpe_mode": "realized_non_annualized",
             },
         )
 
-    def _sharpe(self, equity_curve: list[EquityPoint], risk_free_rate: float = 0.03) -> float:
+    def _sharpe(self, equity_curve: list[EquityPoint], risk_free_rate: float = 0.0) -> float:
         if len(equity_curve) < 2:
             return 0.0
         returns = []
@@ -57,7 +58,7 @@ class MetricsCalculator:
         std_return = math.sqrt(variance)
         if std_return == 0:
             return 0.0
-        return (avg_return - risk_free_rate / 252) / std_return * math.sqrt(252)
+        return (avg_return - risk_free_rate) / std_return
 
     def _avg_holding_days(self, trades: list[TradeRecord]) -> float:
         if not trades:
@@ -70,6 +71,8 @@ class MetricsCalculator:
         return sum(durations) / len(durations)
 
     def _annual_return(self, total_return: float, period: str) -> float:
+        if 1 + total_return <= 0:
+            return -1.0
         if " ~ " not in period:
             return total_return
         start_text, end_text = period.split(" ~ ", 1)
