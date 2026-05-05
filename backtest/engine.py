@@ -48,7 +48,7 @@ class BacktestEngine:
         self,
         records: list[dict],
         price_data: dict[str, dict[str, float] | list[PriceBar]] | None = None,
-        hold_days: int = 5,
+        hold_days: int | None = None,
     ) -> BacktestMetrics:
         """基于历史分析记录回测
 
@@ -60,7 +60,11 @@ class BacktestEngine:
         Returns:
             BacktestMetrics 对象
         """
-        config = self._build_config({"hold_days": hold_days})
+        config = (
+            self._build_config({"hold_days": hold_days})
+            if hold_days is not None
+            else self._build_config()
+        )
         signals = SignalLoader().load_from_records(records)
         prices = (
             self._normalize_price_data(price_data)
@@ -137,9 +141,11 @@ class BacktestEngine:
     ) -> BacktestConfig:
         if override is None:
             return config
-        values = (
-            asdict(override) if isinstance(override, BacktestConfig) else dict(override)
-        )
+        if isinstance(override, BacktestConfig):
+            values = asdict(override)
+            values.pop("initial_capital", None)
+        else:
+            values = dict(override)
         allowed = {field.name for field in fields(BacktestConfig)}
         return replace(
             config, **{key: value for key, value in values.items() if key in allowed}

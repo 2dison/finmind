@@ -90,6 +90,44 @@ def test_backtest_engine_run_from_records_uses_legacy_price_mapping():
     assert metrics.details["final_capital"] == 10100.0
 
 
+def test_backtest_engine_run_from_records_uses_engine_config_hold_days():
+    engine = BacktestEngine(initial_capital=10000.0, config={"hold_days": 2})
+    records = [
+        {"ticker": "600519", "trade_date": "2024-01-02", "decision_json": {"action": "BUY", "position_size": 0.1}},
+    ]
+    price_bars = {
+        "600519": [
+            PriceBar("600519", "2024-01-02", 100, 100, 100, 100),
+            PriceBar("600519", "2024-01-03", 110, 110, 110, 110),
+            PriceBar("600519", "2024-01-04", 120, 120, 120, 120),
+        ]
+    }
+
+    metrics = engine.run_from_records(records, price_data=price_bars)
+
+    assert metrics.total_return == 0.01
+    assert metrics.details["final_capital"] == 10100.0
+
+
+def test_backtest_engine_run_from_records_explicit_hold_days_overrides_config():
+    engine = BacktestEngine(initial_capital=10000.0, config={"hold_days": 2})
+    records = [
+        {"ticker": "600519", "trade_date": "2024-01-02", "decision_json": {"action": "BUY", "position_size": 0.1}},
+    ]
+    price_bars = {
+        "600519": [
+            PriceBar("600519", "2024-01-02", 100, 100, 100, 100),
+            PriceBar("600519", "2024-01-03", 110, 110, 110, 110),
+            PriceBar("600519", "2024-01-04", 120, 120, 120, 120),
+        ]
+    }
+
+    metrics = engine.run_from_records(records, price_data=price_bars, hold_days=3)
+
+    assert metrics.total_return == 0.02
+    assert metrics.details["final_capital"] == 10200.0
+
+
 def test_backtest_engine_rejects_empty_csv_path(tmp_path):
     engine = BacktestEngine()
     missing = tmp_path / "missing.csv"
@@ -135,4 +173,6 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
     assert calls == [(["600519"], "2024-01-05", "2024-01-20")]
     assert metrics.total_return == 0.01
     assert metrics.trade_count == 1
+    assert metrics.details["initial_capital"] == 10000.0
+    assert metrics.details["final_capital"] == 10100.0
 
