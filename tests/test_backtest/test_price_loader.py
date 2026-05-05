@@ -64,6 +64,19 @@ def test_load_from_csv_preserves_ticker_leading_zeroes(tmp_path: Path):
     assert prices["000001"][0].ticker == "000001"
 
 
+def test_load_from_csv_normalizes_dates_before_sorting(tmp_path: Path):
+    path = tmp_path / "prices_mixed_dates.csv"
+    pd.DataFrame(
+        [
+            {"ticker": "600519", "date": "2024-1-2", "close": 100},
+            {"ticker": "600519", "date": "2024-01-10", "close": 110},
+        ]
+    ).to_csv(path, index=False)
+    prices = PriceLoader().load_from_csv(path)
+    assert [bar.date for bar in prices["600519"]] == ["2024-01-02", "2024-01-10"]
+    assert [bar.close for bar in prices["600519"]] == [100.0, 110.0]
+
+
 def test_load_from_csv_reports_missing_close_value(tmp_path: Path):
     path = tmp_path / "prices_missing_close.csv"
     pd.DataFrame(

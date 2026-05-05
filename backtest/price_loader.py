@@ -89,13 +89,16 @@ class PriceLoader:
         if "volume" not in normalized.columns:
             normalized["volume"] = 0.0
 
+        missing_date = normalized["date"].apply(_is_missing)
+        if missing_date.any():
+            ticker = str(normalized.loc[missing_date, "ticker"].iloc[0])
+            raise ValueError(f"Missing price value for column date: {ticker}")
+        normalized["date"] = pd.to_datetime(normalized["date"]).dt.strftime("%Y-%m-%d")
+
         prices: dict[str, list[PriceBar]] = {}
         for row in normalized.sort_values(["ticker", "date"]).to_dict(orient="records"):
             ticker = str(row["ticker"])
-            raw_date = row["date"]
-            if _is_missing(raw_date):
-                raise ValueError(f"Missing price value for column date: {ticker}")
-            date = pd.to_datetime(raw_date).strftime("%Y-%m-%d")
+            date = str(row["date"])
             close = _require_float(row["close"], "close", ticker, date)
             prices.setdefault(ticker, []).append(
                 PriceBar(
