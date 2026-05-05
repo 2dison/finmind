@@ -188,7 +188,7 @@ def backtest(
     tickers: Optional[str] = typer.Option(
         None,
         "--tickers",
-        help="多只股票代码，逗号分隔；与 --ticker 二选一（当前仅取第一只做 DB 回测）",
+        help="股票代码（可与 --ticker 相同语义的多代码写法，逗号分隔）；与 --ticker 二选一",
     ),
     start: Optional[str] = typer.Option(
         None,
@@ -251,7 +251,7 @@ def backtest(
         help="输出方式：console / markdown / json（后两者会写入报告文件）",
     ),
     output_dir: str = typer.Option(
-        "./results",
+        "./results/backtests",
         "--output-dir",
         help="Markdown / JSON 报告输出目录",
     ),
@@ -277,14 +277,7 @@ def backtest(
         )
         raise typer.Exit(code=1)
 
-    tickers_list = (
-        [t.strip() for t in tickers.split(",") if t.strip()]
-        if tickers
-        else []
-    )
-    selected_ticker: Optional[str] = ticker if ticker is not None else (
-        tickers_list[0] if tickers_list else None
-    )
+    selected_ticker: Optional[str] = ticker or tickers
 
     display_symbol = (
         "CSV 信号"
@@ -362,8 +355,8 @@ def backtest(
     if out_norm in ("markdown", "json"):
         trade_rows, equity_rows = trade_records_and_equity_from_details(metrics.details)
         report_params = {
-            "ticker": selected_ticker,
-            "tickers": tickers_list,
+            "ticker": ticker,
+            "tickers": tickers,
             "start": start,
             "end": end,
             "capital": capital,

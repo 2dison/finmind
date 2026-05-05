@@ -105,3 +105,29 @@ def test_cli_backtest_rejects_ticker_and_tickers_together():
     )
     assert result.exit_code != 0
     assert "请只使用 --ticker 或 --tickers 其中一个" in result.stdout
+
+
+def test_cli_backtest_tickers_passes_full_string_to_db(monkeypatch):
+    captured: dict = {}
+
+    class FakeBacktestEngine:
+        def __init__(self, initial_capital=100000.0, config=None):
+            pass
+
+        def run_from_db(self, ticker=None, start_date=None, end_date=None, db_url=None):
+            captured["ticker"] = ticker
+            return BacktestMetrics(
+                "PORT",
+                "N/A",
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0,
+                {},
+            )
+
+    monkeypatch.setattr("backtest.engine.BacktestEngine", FakeBacktestEngine)
+    result = runner.invoke(main.app, ["backtest", "--tickers", "600519,000858"])
+    assert result.exit_code == 0
+    assert captured.get("ticker") == "600519,000858"
