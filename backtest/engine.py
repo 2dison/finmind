@@ -81,7 +81,11 @@ class BacktestEngine:
 
         signals = SignalLoader().load_from_csv(signals_path)
         if prices_file is None:
-            prices = self._fallback_flat_prices(signals)
+            if not signals:
+                return self._run(signals, {}, self._build_config(config))
+            dates = [signal.trade_date for signal in signals]
+            tickers = sorted({signal.ticker for signal in signals})
+            prices = PriceLoader().load_from_fetchers(tickers, min(dates), max(dates))
         else:
             prices_path = Path(prices_file)
             if not prices_path.exists():

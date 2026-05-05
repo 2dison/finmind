@@ -71,6 +71,25 @@ def test_backtest_engine_run_from_records_uses_real_prices():
     assert metrics.details["final_capital"] == 10100.0
 
 
+def test_backtest_engine_run_from_records_uses_legacy_price_mapping():
+    engine = BacktestEngine(initial_capital=10000.0)
+    records = [
+        {"ticker": "600519", "trade_date": "2024-01-02", "decision_json": {"action": "BUY", "position_size": 0.1}},
+    ]
+    price_data = {
+        "600519": {
+            "2024-01-02": 100.0,
+            "2024-01-03": 110.0,
+        }
+    }
+
+    metrics = engine.run_from_records(records, price_data=price_data, hold_days=2)
+
+    assert metrics.total_return == 0.01
+    assert metrics.trade_count == 1
+    assert metrics.details["final_capital"] == 10100.0
+
+
 def test_backtest_engine_rejects_empty_csv_path(tmp_path):
     engine = BacktestEngine()
     missing = tmp_path / "missing.csv"
@@ -80,4 +99,37 @@ def test_backtest_engine_rejects_empty_csv_path(tmp_path):
         assert "missing.csv" in str(exc)
     else:
         raise AssertionError("run_from_csv should raise FileNotFoundError")
+
+
+def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
+    tmp_path, monkeypatch
+):
+    signals_file = tmp_path / "signals.csv"
+    signals_file.write_text(
+        "ticker,trade_date,action,position_size\n"
+        "600519,2024-01-02,BUY,0.1\n",
+        encoding="utf-8",
+    )
+    calls = []
+
+    class FakePriceLoader:
+        def load_from_fetchers(self, tickers, start_date, end_date):
+            calls.append((tickers, start_date, end_date))
+            return {
+                "600519": [
+                    PriceBar("600519", "2024-01-02", 100, 100, 100, 100),
+                    PriceBar("600519", "2024-01-03", 110, 110, 110, 110),
+                ]
+            }
+
+    monkeypatch.setattr("backtest.engine.PriceLoader", FakePriceLoader)
+
+    metrics = BacktestEngine(initial_capital=10000.0).run_from_csv(
+        signals_file=signals_file,
+        config={"hold_days": 2},
+    )
+
+    assert calls == [(["600519"], "2024-01-02", "2024-01-02")]
+    assert metrics.total_return == 0.01
+    assert metrics.trade_count == 1
 
