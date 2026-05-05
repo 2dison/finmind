@@ -70,8 +70,11 @@ class BacktestReporter:
         }
 
     def _render_markdown(self, metrics: BacktestMetrics, params: dict) -> str:
-        annual_return = metrics.details.get("annual_return", 0.0) if metrics.details else 0.0
-        final_capital = metrics.details.get("final_capital", 0.0) if metrics.details else 0.0
+        details = metrics.details or {}
+        annual_return = details.get("annual_return", 0.0)
+        final_capital = details.get("final_capital", 0.0)
+        annual_unreliable = details.get("annual_return_unreliable") is True
+        annual_suffix = "（区间过短，仅供参考）" if annual_unreliable else ""
         return "\n".join(
             [
                 "# 回测报告",
@@ -82,7 +85,7 @@ class BacktestReporter:
                 f"- 回测区间：`{metrics.period}`",
                 f"- 最终资金：`{final_capital:,.2f}`",
                 f"- 总收益率：`{metrics.total_return:+.2%}`",
-                f"- 年化收益率：`{annual_return:+.2%}`",
+                f"- 年化收益率：`{annual_return:+.2%}`{annual_suffix}",
                 f"- 最大回撤：`{metrics.max_drawdown:.2%}`",
                 f"- 夏普比率：`{metrics.sharpe_ratio:.2f}`",
                 f"- 胜率：`{metrics.win_rate:.2%}`",

@@ -56,6 +56,22 @@ def test_reporter_writes_markdown_json_and_csv(tmp_path: Path):
     assert "600519" in markdown
     assert "+10.00%" in markdown
     assert "110,000.00" in markdown
+    assert "区间过短" not in markdown
+
+
+def test_reporter_markdown_warns_short_period_annual_return(tmp_path: Path):
+    metrics = BacktestMetrics(
+        "600519",
+        "2024-01-02 ~ 2024-01-05",
+        0.1,
+        0.02,
+        1.2,
+        0.5,
+        1,
+        {"final_capital": 110000, "annual_return": 0.25, "annual_return_unreliable": True},
+    )
+    md = BacktestReporter(tmp_path)._render_markdown(metrics, {})
+    assert "年化收益率：`+25.00%`（区间过短，仅供参考）" in md
 
 
 def test_reporter_writes_empty_csv_schemas(tmp_path: Path):
