@@ -24,24 +24,32 @@ class ExitRuleEngine:
         prices: list[PriceBar],
         future_signals: list[SignalRecord],
     ) -> ExitDecision | None:
+        prices = sorted(prices, key=lambda price: price.date)
         entry_index = self._find_entry_index(signal.trade_date, prices)
         if entry_index is None:
             return None
 
         entry = prices[entry_index]
         candidates: list[tuple[str, PriceBar]] = []
-        fixed_exit = self._fixed_days_exit(entry_index, prices)
-        candidates.append(("fixed_days", fixed_exit))
 
-        if self._config.exit_rule in {"signal_flip", "mixed"}:
+        if self._config.exit_rule == "signal_flip":
             flip = self._signal_flip_exit(signal, prices, future_signals)
             if flip is not None:
                 candidates.append(("signal_flip", flip))
+            else:
+                candidates.append(("last_available", prices[-1]))
+        else:
+            fixed_exit = self._fixed_days_exit(entry_index, prices)
+            candidates.append(("fixed_days", fixed_exit))
 
-        if self._config.exit_rule == "mixed":
-            threshold = self._threshold_exit(entry, prices[entry_index + 1 :])
-            if threshold is not None:
-                candidates.append(threshold)
+            if self._config.exit_rule == "mixed":
+                flip = self._signal_flip_exit(signal, prices, future_signals)
+                if flip is not None:
+                    candidates.append(("signal_flip", flip))
+
+                threshold = self._threshold_exit(entry, prices[entry_index + 1 :])
+                if threshold is not None:
+                    candidates.append(threshold)
 
         reason, exit_bar = min(candidates, key=self._exit_sort_key)
         return ExitDecision(
@@ -59,6 +67,7 @@ class ExitRuleEngine:
             "stop_loss": 0,
             "signal_flip": 0,
             "fixed_days": 1,
+            "last_available": 2,
         }
         return price.date, priority[reason]
 
@@ -103,13 +112,13 @@ class ExitRuleEngine:
                 high_pnl_pct = (price.high - entry.close) / entry.close
                 low_pnl_pct = (price.low - entry.close) / entry.close
             if (
-                self._config.take_profit is not None
-                and high_pnl_pct >= self._config.take_profit
-            ):
-                return "take_profit", price
-            if (
                 self._config.stop_loss is not None
                 and low_pnl_pct <= -self._config.stop_loss
             ):
                 return "stop_loss", price
+            if (
+                self._config.take_profit is not None
+                and high_pnl_pct >= self._config.take_profit
+            ):
+                return "take_profit", price
         return None
