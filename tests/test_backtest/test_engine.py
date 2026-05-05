@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from backtest.engine import BacktestEngine
 from backtest.types import BacktestConfig, PriceBar
 from storage.database import get_engine, get_session
@@ -72,6 +74,7 @@ def test_backtest_engine_run_from_records_uses_real_prices():
     metrics = engine.run_from_records(records, price_data=price_bars, hold_days=2)
     assert metrics.total_return == 0.01
     assert metrics.trade_count == 1
+    assert metrics.period == "2024-01-02 ~ 2024-01-03"
     assert metrics.details["final_capital"] == 10100.0
 
 
@@ -91,6 +94,7 @@ def test_backtest_engine_run_from_records_uses_legacy_price_mapping():
 
     assert metrics.total_return == 0.01
     assert metrics.trade_count == 1
+    assert metrics.period == "2024-01-02 ~ 2024-01-03"
     assert metrics.details["final_capital"] == 10100.0
 
 
@@ -110,6 +114,7 @@ def test_backtest_engine_run_from_records_uses_engine_config_hold_days():
     metrics = engine.run_from_records(records, price_data=price_bars)
 
     assert metrics.total_return == 0.01
+    assert metrics.period == "2024-01-02 ~ 2024-01-03"
     assert metrics.details["final_capital"] == 10100.0
 
 
@@ -129,6 +134,7 @@ def test_backtest_engine_run_from_records_explicit_hold_days_overrides_config():
     metrics = engine.run_from_records(records, price_data=price_bars, hold_days=3)
 
     assert metrics.total_return == 0.02
+    assert metrics.period == "2024-01-02 ~ 2024-01-04"
     assert metrics.details["final_capital"] == 10200.0
 
 
@@ -177,6 +183,7 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
     assert calls == [(["600519"], "2024-01-05", "2024-01-20")]
     assert metrics.total_return == 0.01
     assert metrics.trade_count == 1
+    assert metrics.period == "2024-01-05 ~ 2024-01-20"
     assert metrics.details["initial_capital"] == 10000.0
     assert metrics.details["final_capital"] == 10100.0
 
@@ -263,4 +270,21 @@ def test_run_from_db_none_ticker_loads_all(tmp_path, monkeypatch):
     BacktestEngine().run_from_db(ticker=None, db_url=url)
     assert len(captured) == 1
     assert {r["ticker"] for r in captured[0]} == {"600519", "000858"}
+
+
+def test_engine_period_falls_back_to_signal_dates_when_no_trades():
+    engine = BacktestEngine()
+    records = make_sample_records(["HOLD", "HOLD"])
+    metrics = engine.run_from_records(records)
+    assert metrics.trade_count == 0
+    assert metrics.period == "2024-01-02 ~ 2024-01-05"
+
+
+def test_run_from_db_raises_wrapped_runtime_error(monkeypatch):
+    def broken(url):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr("storage.database.get_engine", broken)
+    with pytest.raises(RuntimeError, match="回测读取数据库失败"):
+        BacktestEngine().run_from_db(db_url="sqlite:///missing.db")
 

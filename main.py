@@ -167,6 +167,8 @@ def schedule(
 
 
 def _format_detail_value(key: str, value: object) -> str:
+    if isinstance(value, bool):
+        return "是" if value else "否"
     if isinstance(value, float):
         if key in ("initial_capital", "final_capital"):
             return f"{value:,.0f}"
@@ -319,12 +321,19 @@ def backtest(
                 path_show = str(missing) if missing is not None else "（未知路径）"
                 console.print(f"[red]错误：找不到回测文件：{path_show}[/red]")
                 raise typer.Exit(code=1)
+            except ValueError as exc:
+                console.print(f"[red]错误：信号 CSV 格式无效：{exc}[/red]")
+                raise typer.Exit(code=1)
         else:
-            metrics = engine.run_from_db(
-                ticker=selected_ticker,
-                start_date=start,
-                end_date=end,
-            )
+            try:
+                metrics = engine.run_from_db(
+                    ticker=selected_ticker,
+                    start_date=start,
+                    end_date=end,
+                )
+            except RuntimeError as exc:
+                console.print(f"[red]错误：{exc}[/red]")
+                raise typer.Exit(code=1)
 
     table = Table(title="回测结果", show_header=True)
     table.add_column("指标", style="cyan")
@@ -346,6 +355,7 @@ def backtest(
         "initial_capital": "初始资金",
         "final_capital": "最终资金",
         "annual_return": "年化收益率",
+        "annual_return_unreliable": "年化收益（区间过短，仅供参考）",
         "skipped_signals": "跳过信号数",
         "missing_price_signals": "缺少价格信号数",
     }

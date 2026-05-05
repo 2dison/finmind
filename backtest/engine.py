@@ -11,7 +11,7 @@ from backtest.metrics import MetricsCalculator
 from backtest.portfolio import PortfolioSimulator
 from backtest.price_loader import PriceLoader
 from backtest.signal_loader import SignalLoader
-from backtest.types import BacktestConfig, PriceBar, SignalRecord
+from backtest.types import BacktestConfig, EquityPoint, PriceBar, SignalRecord, TradeRecord
 
 
 @dataclass
@@ -111,9 +111,10 @@ class BacktestEngine:
             return self._empty_metrics("PORTFOLIO", config.initial_capital)
 
         result = PortfolioSimulator(config).run(signals, prices)
+        period = self._realized_period_label(signals, result.trades, result.equity_curve)
         metrics = MetricsCalculator().calculate(
             ticker=self._ticker_label(signals),
-            period=self._period_label(signals),
+            period=period,
             initial_capital=result.initial_capital,
             final_capital=result.final_capital,
             trades=result.trades,
@@ -217,6 +218,32 @@ class BacktestEngine:
         dates = [signal.trade_date for signal in signals]
         return f"{min(dates)} ~ {max(dates)}" if dates else "N/A"
 
+    def _realized_period_label(
+        self,
+        signals: list[SignalRecord],
+        trades: list[TradeRecord],
+        equity_curve: list[EquityPoint],
+    ) -> str:
+        """回测展示区间：优先用成交价与权益曲线（排除 START），无成交时回退信号日期。"""
+        collected: list[date] = []
+        for point in equity_curve:
+            if point.date == "START":
+                continue
+            try:
+                collected.append(date.fromisoformat(point.date))
+            except ValueError:
+                continue
+        for trade in trades:
+            for dstr in (trade.entry_date, trade.exit_date):
+                try:
+                    collected.append(date.fromisoformat(dstr))
+                except ValueError:
+                    continue
+        if collected:
+            lo, hi = min(collected), max(collected)
+            return f"{lo.isoformat()} ~ {hi.isoformat()}"
+        return self._period_label(signals)
+
     def _ticker_label(self, signals: list[SignalRecord]) -> str:
         tickers = sorted({signal.ticker for signal in signals})
         return tickers[0] if len(tickers) == 1 else f"PORTFOLIO({len(tickers)})"
@@ -265,14 +292,6 @@ class BacktestEngine:
                     for r in db_records
                 ]
             return self.run_from_records(records)
-        except Exception as e:
-            logger.error(f"Backtest from DB failed: {e}")
-            return BacktestMetrics(
-                ticker=ticker or "UNKNOWN",
-                period="N/A",
-                total_return=0.0,
-                max_drawdown=0.0,
-                sharpe_ratio=0.0,
-                win_rate=0.0,
-                trade_count=0,
-            )
+        except Exception as exc:
+            logger.exception("Backtest from DB failed")
+            raise RuntimeError(f"回测读取数据库失败：{exc}") from exc

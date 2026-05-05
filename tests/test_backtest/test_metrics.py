@@ -78,3 +78,17 @@ def test_metrics_calculator_uses_non_annualized_realized_sharpe():
 
     assert math.isfinite(metrics.sharpe_ratio)
     assert metrics.sharpe_ratio == round(expected_sharpe, 3)
+
+
+def test_metrics_marks_annual_unreliable_when_period_under_seven_days():
+    metrics = MetricsCalculator().calculate(
+        "600519", "2024-01-02 ~ 2024-01-05", 10000, 11000, [], []
+    )
+    assert metrics.details.get("annual_return_unreliable") is True
+
+
+def test_metrics_no_unreliable_flag_when_period_at_least_seven_days():
+    metrics = MetricsCalculator().calculate(
+        "600519", "2024-01-02 ~ 2024-01-09", 10000, 11000, [], []
+    )
+    assert "annual_return_unreliable" not in metrics.details

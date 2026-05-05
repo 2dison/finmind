@@ -200,3 +200,33 @@ def test_cli_backtest_missing_prices_file_friendly_error(tmp_path):
     assert "找不到回测文件" in result.stdout
     collapsed = result.stdout.replace("\n", "")
     assert str(missing_prices) in collapsed
+
+
+def test_cli_backtest_db_runtime_error_friendly_exit(monkeypatch):
+    def broken(self, ticker=None, start_date=None, end_date=None, db_url=None):
+        raise RuntimeError("回测读取数据库失败：connection refused")
+
+    monkeypatch.setattr(BacktestEngine, "run_from_db", broken)
+    result = runner.invoke(main.app, ["backtest", "--ticker", "600519"])
+    assert result.exit_code == 1
+    assert "错误" in result.stdout
+    assert "回测读取数据库失败" in result.stdout.replace("\n", "")
+
+
+def test_cli_backtest_signals_csv_missing_column_exits(tmp_path):
+    bad = tmp_path / "bad_signals.csv"
+    bad.write_text("ticker,trade_date\n600519,2024-01-02\n", encoding="utf-8")
+    result = runner.invoke(main.app, ["backtest", "--signals-file", str(bad)])
+    assert result.exit_code == 1
+    assert "信号 CSV 格式无效" in result.stdout
+
+
+def test_cli_backtest_signals_csv_invalid_action_exits(tmp_path):
+    bad = tmp_path / "bad_signals.csv"
+    bad.write_text(
+        "ticker,trade_date,action,position_size\n600519,2024-01-02,FOO,0.1\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(main.app, ["backtest", "--signals-file", str(bad)])
+    assert result.exit_code == 1
+    assert "信号 CSV 格式无效" in result.stdout
