@@ -30,21 +30,30 @@ class SignalLoader:
         return sorted(signals, key=lambda s: (s.trade_date, s.ticker))
 
     def load_from_csv(self, path: str | Path) -> list[SignalRecord]:
-        df = pd.read_csv(path)
+        df = pd.read_csv(path, dtype={"ticker": str, "trade_date": str, "action": str})
         missing = sorted(REQUIRED_SIGNAL_COLUMNS - set(df.columns))
         if missing:
             raise ValueError(f"Missing signal columns: {', '.join(missing)}")
 
         records = []
         for row in df.to_dict(orient="records"):
-            action = self._normalize_action(row["action"])
+            ticker = str(row["ticker"])
+            trade_date = str(row["trade_date"])
+            try:
+                action = self._normalize_action(row["action"])
+            except ValueError as exc:
+                raise ValueError(
+                    f"{exc} for ticker={ticker} trade_date={trade_date}"
+                ) from exc
             records.append(
                 SignalRecord(
-                    ticker=str(row["ticker"]),
-                    trade_date=str(row["trade_date"]),
+                    ticker=ticker,
+                    trade_date=trade_date,
                     action=action,
-                    position_size=float(row.get("position_size", 0.05) or 0.05),
-                    confidence=float(row.get("confidence", 0.0) or 0.0),
+                    position_size=self._float_or_default(
+                        row.get("position_size"), 0.05
+                    ),
+                    confidence=self._float_or_default(row.get("confidence"), 0.0),
                     metadata={"source": "csv"},
                 )
             )
@@ -55,3 +64,10 @@ class SignalLoader:
         if action not in VALID_ACTIONS:
             raise ValueError(f"Invalid signal action: {value}")
         return action  # type: ignore[return-value]
+
+    def _float_or_default(self, value: object, default: float) -> float:
+        if value is None or pd.isna(value):
+            return default
+        if isinstance(value, str) and not value.strip():
+            return default
+        return float(value)
