@@ -25,6 +25,19 @@ TRADE_COLUMNS = [
 EQUITY_COLUMNS = ["date", "cash", "position_value", "total_value", "drawdown"]
 
 
+def trade_records_and_equity_from_details(
+    details: dict | None,
+) -> tuple[list[TradeRecord], list[EquityPoint]]:
+    """将 BacktestMetrics.details 中的 trades / equity_curve（dict 列表）转为 dataclass。"""
+    if not details:
+        return [], []
+    trades_raw = details.get("trades") or []
+    equity_raw = details.get("equity_curve") or []
+    trades = [TradeRecord(**row) for row in trades_raw]
+    equity = [EquityPoint(**row) for row in equity_raw]
+    return trades, equity
+
+
 class BacktestReporter:
     def __init__(self, output_dir: str | Path):
         self._output_dir = Path(output_dir)

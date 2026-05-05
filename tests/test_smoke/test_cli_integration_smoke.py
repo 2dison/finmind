@@ -3,7 +3,7 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 import main
-from agents.common.states import AnalysisResult, FinalDecision
+from agents.common.states import AnalysisResult, BacktestMetrics, FinalDecision
 
 
 runner = CliRunner()
@@ -58,3 +58,50 @@ def test_cli_watchlist_list_smoke(tmp_path, monkeypatch):
     list_result = runner.invoke(main.app, ["watchlist", "list"])
     assert list_result.exit_code == 0
     assert "600519" in list_result.stdout
+
+
+def test_cli_backtest_csv_smoke(tmp_path, monkeypatch):
+    signals = tmp_path / "signals.csv"
+    prices = tmp_path / "prices.csv"
+    signals.write_text(
+        "ticker,trade_date,action,position_size\n600519,2024-01-02,BUY,0.1\n",
+        encoding="utf-8",
+    )
+    prices.write_text(
+        "ticker,date,close\n600519,2024-01-02,100\n600519,2024-01-03,110\n",
+        encoding="utf-8",
+    )
+
+    class FakeBacktestEngine:
+        def __init__(self, initial_capital=100000.0, config=None):
+            self.initial_capital = initial_capital
+
+        def run_from_csv(self, signals_file, prices_file=None, config=None):
+            return BacktestMetrics(
+                "600519",
+                "2024-01-02 ~ 2024-01-03",
+                0.1,
+                0.0,
+                1.0,
+                1.0,
+                1,
+                {"final_capital": 110000.0},
+            )
+
+    monkeypatch.setattr("backtest.engine.BacktestEngine", FakeBacktestEngine)
+    result = runner.invoke(
+        main.app,
+        ["backtest", "--signals-file", str(signals), "--prices-file", str(prices)],
+    )
+    assert result.exit_code == 0
+    assert "回测结果" in result.stdout
+    assert "600519" in result.stdout
+
+
+def test_cli_backtest_rejects_ticker_and_tickers_together():
+    result = runner.invoke(
+        main.app,
+        ["backtest", "--ticker", "600519", "--tickers", "000858"],
+    )
+    assert result.exit_code != 0
+    assert "请只使用 --ticker 或 --tickers 其中一个" in result.stdout

@@ -166,12 +166,29 @@ def schedule(
         scheduler.start(schedule_config=schedule_times)
 
 
+def _format_detail_value(key: str, value: object) -> str:
+    if isinstance(value, float):
+        if key in ("initial_capital", "final_capital"):
+            return f"{value:,.0f}"
+        if key == "annual_return":
+            return f"{value:+.2%}"
+        return f"{value:,.2f}"
+    if isinstance(value, int):
+        return str(value)
+    return str(value)
+
+
 @app.command()
 def backtest(
     ticker: Optional[str] = typer.Option(
         None,
         "--ticker", "-t",
         help="股票代码（不填则回测所有历史记录）",
+    ),
+    tickers: Optional[str] = typer.Option(
+        None,
+        "--tickers",
+        help="多只股票代码，逗号分隔；与 --ticker 二选一（当前仅取第一只做 DB 回测）",
     ),
     start: Optional[str] = typer.Option(
         None,
@@ -193,25 +210,120 @@ def backtest(
         "--hold-days",
         help="每笔交易持有天数",
     ),
+    exit_rule: str = typer.Option(
+        "fixed_days",
+        "--exit-rule",
+        help="退出规则：fixed_days / signal_flip / mixed",
+    ),
+    take_profit: Optional[float] = typer.Option(
+        None,
+        "--take-profit",
+        help="止盈阈值（比例），可选",
+    ),
+    stop_loss: Optional[float] = typer.Option(
+        None,
+        "--stop-loss",
+        help="止损阈值（比例），可选",
+    ),
+    fee_rate: float = typer.Option(
+        0.0,
+        "--fee-rate",
+        help="单边手续费率",
+    ),
+    slippage_rate: float = typer.Option(
+        0.0,
+        "--slippage-rate",
+        help="滑点比例",
+    ),
+    signals_file: Optional[str] = typer.Option(
+        None,
+        "--signals-file",
+        help="信号 CSV 路径（提供则从文件回测，而非数据库）",
+    ),
+    prices_file: Optional[str] = typer.Option(
+        None,
+        "--prices-file",
+        help="价格 CSV 路径（可选；缺省时尝试自动拉取）",
+    ),
+    output: str = typer.Option(
+        "console",
+        "--output", "-o",
+        help="输出方式：console / markdown / json（后两者会写入报告文件）",
+    ),
+    output_dir: str = typer.Option(
+        "./results",
+        "--output-dir",
+        help="Markdown / JSON 报告输出目录",
+    ),
 ):
     """基于历史分析记录进行策略回测"""
     from backtest.engine import BacktestEngine
+    from backtest.reporter import BacktestReporter, trade_records_and_equity_from_details
+    from backtest.types import BacktestConfig
+
+    if ticker is not None and tickers is not None:
+        console.print("[red]错误：请只使用 --ticker 或 --tickers 其中一个[/red]")
+        raise typer.Exit(code=1)
+
+    out_norm = output.strip().lower()
+    if out_norm not in ("console", "markdown", "json"):
+        console.print("[red]错误：--output 仅支持 console / markdown / json[/red]")
+        raise typer.Exit(code=1)
+
+    allowed_exit = {"fixed_days", "signal_flip", "mixed"}
+    if exit_rule not in allowed_exit:
+        console.print(
+            f"[red]错误：--exit-rule 必须是 {', '.join(sorted(allowed_exit))} 之一[/red]"
+        )
+        raise typer.Exit(code=1)
+
+    tickers_list = (
+        [t.strip() for t in tickers.split(",") if t.strip()]
+        if tickers
+        else []
+    )
+    selected_ticker: Optional[str] = ticker if ticker is not None else (
+        tickers_list[0] if tickers_list else None
+    )
+
+    display_symbol = (
+        "CSV 信号"
+        if signals_file
+        else (selected_ticker or "全部")
+    )
 
     console.print(Panel(
         f"[bold]FinMind 回测[/bold]\n"
-        f"股票：{ticker or '全部'}\n"
+        f"股票：{display_symbol}\n"
         f"区间：{start or '最早'} ~ {end or '最新'}\n"
         f"初始资金：{capital:,.0f}",
         title="回测启动",
     ))
 
-    engine = BacktestEngine(initial_capital=capital)
+    bt_config = BacktestConfig(
+        initial_capital=capital,
+        hold_days=hold_days,
+        exit_rule=exit_rule,  # type: ignore[arg-type]
+        take_profit=take_profit,
+        stop_loss=stop_loss,
+        fee_rate=fee_rate,
+        slippage_rate=slippage_rate,
+    )
+
+    engine = BacktestEngine(initial_capital=capital, config=bt_config)
     with console.status("[bold green]回测计算中..."):
-        metrics = engine.run_from_db(
-            ticker=ticker,
-            start_date=start,
-            end_date=end,
-        )
+        if signals_file:
+            metrics = engine.run_from_csv(
+                signals_file=signals_file,
+                prices_file=prices_file,
+                config=bt_config,
+            )
+        else:
+            metrics = engine.run_from_db(
+                ticker=selected_ticker,
+                start_date=start,
+                end_date=end,
+            )
 
     table = Table(title="回测结果", show_header=True)
     table.add_column("指标", style="cyan")
@@ -229,11 +341,47 @@ def backtest(
     for name, value in rows:
         table.add_row(name, value)
 
+    detail_labels = {
+        "initial_capital": "初始资金",
+        "final_capital": "最终资金",
+        "annual_return": "年化收益率",
+        "skipped_signals": "跳过信号数",
+        "missing_price_signals": "缺少价格信号数",
+    }
+    skip_detail_keys = frozenset({"trades", "equity_curve"})
     if metrics.details:
-        table.add_row("初始资金", f"{metrics.details.get('initial_capital', 0):,.0f}")
-        table.add_row("最终资金", f"{metrics.details.get('final_capital', 0):,.0f}")
+        for key in sorted(metrics.details.keys()):
+            if key in skip_detail_keys:
+                continue
+            label = detail_labels.get(key, key)
+            val = metrics.details[key]
+            table.add_row(label, _format_detail_value(key, val))
 
     console.print(table)
+
+    if out_norm in ("markdown", "json"):
+        trade_rows, equity_rows = trade_records_and_equity_from_details(metrics.details)
+        report_params = {
+            "ticker": selected_ticker,
+            "tickers": tickers_list,
+            "start": start,
+            "end": end,
+            "capital": capital,
+            "hold_days": hold_days,
+            "exit_rule": exit_rule,
+            "take_profit": take_profit,
+            "stop_loss": stop_loss,
+            "fee_rate": fee_rate,
+            "slippage_rate": slippage_rate,
+            "signals_file": signals_file,
+            "prices_file": prices_file,
+            "output": out_norm,
+        }
+        paths = BacktestReporter(output_dir).write_all(
+            metrics, trade_rows, equity_rows, report_params
+        )
+        for label, path in paths.items():
+            console.print(f"[green]{label}：[cyan]{path}[/cyan][/green]")
 
 
 @app.command()
