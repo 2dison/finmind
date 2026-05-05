@@ -11,10 +11,10 @@ def make_sample_records(actions=None):
         actions = ["BUY", "BUY", "SELL", "HOLD", "BUY"]
     records = []
     dates = ["2024-01-02", "2024-01-05", "2024-01-10", "2024-01-15", "2024-01-20"]
-    for i, (date, action) in enumerate(zip(dates, actions)):
+    for i, (trade_date_str, action) in enumerate(zip(dates, actions)):
         records.append({
             "ticker": "600519",
-            "trade_date": date,
+            "trade_date": trade_date_str,
             "decision_json": {"action": action, "confidence": 0.8, "position_size": 0.05},
         })
     return records

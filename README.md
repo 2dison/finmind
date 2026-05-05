@@ -146,8 +146,14 @@ python main.py analyze 600519 --notify
 # 市场综述
 python main.py market-review --markets CN --notify
 
-# 回测
+# 回测：基于历史 AI 分析记录
 python main.py backtest --ticker 600519 --start 2024-01-01 --end 2024-12-31
+
+# 回测：多股票组合
+python main.py backtest --tickers "600519,000858,300750" --start 2024-01-01 --end 2024-12-31
+
+# 回测：CSV 输入 + Markdown 报告
+python main.py backtest --signals-file ./examples/signals.csv --prices-file ./examples/prices.csv --output markdown --output-dir ./results/backtests
 
 # 自选股
 python main.py watchlist add 600519 --market CN --tags "白酒,消费"
@@ -198,6 +204,7 @@ Notification (multi-channel)
 
 ### 运行配置（`config.py` + `.env`）
 
+- 回测：默认读取本地 `analysis_records` 历史信号；也可以通过 `--signals-file` 和 `--prices-file` 导入 CSV。
 - LLM：`LLM_PROVIDER`、`QUICK_MODEL`、`DEEP_MODEL`、`OPENAI_API_KEY`
 - 数据源：`TUSHARE_TOKEN`、`LONGBRIDGE_APP_KEY`（扩展可选）
 - 推送：企业微信/飞书/Telegram/Discord/邮件/钉钉/Webhook 对应变量
