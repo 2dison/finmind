@@ -1,5 +1,5 @@
 from backtest.engine import BacktestEngine
-from backtest.types import PriceBar
+from backtest.types import BacktestConfig, PriceBar
 
 
 def make_sample_records(actions=None):
@@ -115,10 +115,13 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
     class FakePriceLoader:
         def load_from_fetchers(self, tickers, start_date, end_date):
             calls.append((tickers, start_date, end_date))
+            all_prices = [
+                PriceBar("600519", "2024-01-02", 100, 100, 100, 100),
+                PriceBar("600519", "2024-01-05", 110, 110, 110, 110),
+            ]
             return {
                 "600519": [
-                    PriceBar("600519", "2024-01-02", 100, 100, 100, 100),
-                    PriceBar("600519", "2024-01-03", 110, 110, 110, 110),
+                    price for price in all_prices if start_date <= price.date <= end_date
                 ]
             }
 
@@ -126,10 +129,10 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
 
     metrics = BacktestEngine(initial_capital=10000.0).run_from_csv(
         signals_file=signals_file,
-        config={"hold_days": 2},
+        config=BacktestConfig(hold_days=3),
     )
 
-    assert calls == [(["600519"], "2024-01-02", "2024-01-02")]
+    assert calls == [(["600519"], "2024-01-02", "2024-01-05")]
     assert metrics.total_return == 0.01
     assert metrics.trade_count == 1
 

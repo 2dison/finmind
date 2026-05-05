@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, fields, replace
+from datetime import date, timedelta
 from pathlib import Path
 
 from loguru import logger
@@ -79,19 +80,22 @@ class BacktestEngine:
         if not signals_path.exists():
             raise FileNotFoundError(signals_path)
 
+        run_config = self._build_config(config)
         signals = SignalLoader().load_from_csv(signals_path)
         if prices_file is None:
             if not signals:
-                return self._run(signals, {}, self._build_config(config))
-            dates = [signal.trade_date for signal in signals]
+                return self._run(signals, {}, run_config)
+            dates = [date.fromisoformat(signal.trade_date) for signal in signals]
             tickers = sorted({signal.ticker for signal in signals})
-            prices = PriceLoader().load_from_fetchers(tickers, min(dates), max(dates))
+            start_date = min(dates).isoformat()
+            end_date = (max(dates) + timedelta(days=run_config.hold_days)).isoformat()
+            prices = PriceLoader().load_from_fetchers(tickers, start_date, end_date)
         else:
             prices_path = Path(prices_file)
             if not prices_path.exists():
                 raise FileNotFoundError(prices_path)
             prices = PriceLoader().load_from_csv(prices_path)
-        return self._run(signals, prices, self._build_config(config))
+        return self._run(signals, prices, run_config)
 
     def _run(
         self,
