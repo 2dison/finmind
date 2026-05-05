@@ -6,18 +6,56 @@ import pandas as pd
 
 from backtest.types import PriceBar
 from data.base import DataFetcherManager
-from data.tools import _register_fetchers
 
 REQUIRED_PRICE_COLUMNS = {"ticker", "date", "close"}
 
 
+def _register_default_fetchers(manager: DataFetcherManager) -> None:
+    try:
+        from data.fetchers.efinance_fetcher import EfinanceFetcher
+
+        manager.register("efinance", EfinanceFetcher)
+    except ImportError:
+        pass
+    try:
+        from data.fetchers.akshare_fetcher import AkshareFetcher
+
+        manager.register("akshare", AkshareFetcher)
+    except ImportError:
+        pass
+    try:
+        from data.fetchers.yfinance_fetcher import YfinanceFetcher
+
+        manager.register("yfinance", YfinanceFetcher)
+    except ImportError:
+        pass
+
+
+def _is_missing(value: object) -> bool:
+    return bool(pd.isna(value))
+
+
+def _float_or_default(value: object, default: float) -> float:
+    if _is_missing(value):
+        return default
+    return float(value)
+
+
+def _require_float(value: object, column: str, ticker: str, date: str) -> float:
+    if _is_missing(value):
+        raise ValueError(f"Missing price value for column {column}: {ticker} {date}")
+    return float(value)
+
+
 class PriceLoader:
     def __init__(self, manager: DataFetcherManager | None = None):
-        self._manager = manager or DataFetcherManager()
-        _register_fetchers()
+        if manager is None:
+            manager = DataFetcherManager()
+            _register_default_fetchers(manager)
+        self._manager = manager
 
     def load_from_csv(self, path: str | Path) -> dict[str, list[PriceBar]]:
-        df = pd.read_csv(path)
+        df = pd.read_csv(path, dtype={"ticker": "string"})
         missing = sorted(REQUIRED_PRICE_COLUMNS - set(df.columns))
         if missing:
             raise ValueError(f"Missing price columns: {', '.join(missing)}")
@@ -40,8 +78,11 @@ class PriceLoader:
         return result
 
     def _from_dataframe(self, df: pd.DataFrame) -> dict[str, list[PriceBar]]:
+        missing = sorted(REQUIRED_PRICE_COLUMNS - set(df.columns))
+        if missing:
+            raise ValueError(f"Missing price columns: {', '.join(missing)}")
+
         normalized = df.copy()
-        normalized["date"] = pd.to_datetime(normalized["date"]).dt.strftime("%Y-%m-%d")
         for column in ["open", "high", "low"]:
             if column not in normalized.columns:
                 normalized[column] = normalized["close"]
@@ -51,15 +92,20 @@ class PriceLoader:
         prices: dict[str, list[PriceBar]] = {}
         for row in normalized.sort_values(["ticker", "date"]).to_dict(orient="records"):
             ticker = str(row["ticker"])
+            raw_date = row["date"]
+            if _is_missing(raw_date):
+                raise ValueError(f"Missing price value for column date: {ticker}")
+            date = pd.to_datetime(raw_date).strftime("%Y-%m-%d")
+            close = _require_float(row["close"], "close", ticker, date)
             prices.setdefault(ticker, []).append(
                 PriceBar(
                     ticker=ticker,
-                    date=str(row["date"]),
-                    open=float(row["open"]),
-                    high=float(row["high"]),
-                    low=float(row["low"]),
-                    close=float(row["close"]),
-                    volume=float(row.get("volume", 0.0) or 0.0),
+                    date=date,
+                    open=_float_or_default(row["open"], close),
+                    high=_float_or_default(row["high"], close),
+                    low=_float_or_default(row["low"], close),
+                    close=close,
+                    volume=_float_or_default(row.get("volume", 0.0), 0.0),
                 )
             )
         return prices

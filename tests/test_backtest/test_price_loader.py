@@ -1,4 +1,6 @@
+import sys
 from pathlib import Path
+from types import ModuleType
 
 import pandas as pd
 import pytest
@@ -50,6 +52,63 @@ def test_load_from_csv_accepts_close_only(tmp_path: Path):
     assert bar.low == 100.0
 
 
+def test_load_from_csv_preserves_ticker_leading_zeroes(tmp_path: Path):
+    path = tmp_path / "prices_leading_zeroes.csv"
+    pd.DataFrame(
+        [
+            {"ticker": "000001", "date": "2024-01-02", "close": 10},
+        ]
+    ).to_csv(path, index=False)
+    prices = PriceLoader().load_from_csv(path)
+    assert list(prices) == ["000001"]
+    assert prices["000001"][0].ticker == "000001"
+
+
+def test_load_from_csv_reports_missing_close_value(tmp_path: Path):
+    path = tmp_path / "prices_missing_close.csv"
+    pd.DataFrame(
+        [
+            {"ticker": "600519", "date": "2024-01-02", "close": None},
+        ]
+    ).to_csv(path, index=False)
+    with pytest.raises(ValueError, match="close"):
+        PriceLoader().load_from_csv(path)
+
+
+def test_load_from_csv_reports_missing_date_value(tmp_path: Path):
+    path = tmp_path / "prices_missing_date.csv"
+    pd.DataFrame(
+        [
+            {"ticker": "600519", "date": None, "close": 100},
+        ]
+    ).to_csv(path, index=False)
+    with pytest.raises(ValueError, match="date"):
+        PriceLoader().load_from_csv(path)
+
+
+def test_load_from_csv_falls_back_for_optional_nan_values(tmp_path: Path):
+    path = tmp_path / "prices_optional_nan.csv"
+    pd.DataFrame(
+        [
+            {
+                "ticker": "600519",
+                "date": "2024-01-02",
+                "open": None,
+                "high": None,
+                "low": None,
+                "close": 100,
+                "volume": None,
+            },
+        ]
+    ).to_csv(path, index=False)
+    prices = PriceLoader().load_from_csv(path)
+    bar = prices["600519"][0]
+    assert bar.open == 100.0
+    assert bar.high == 100.0
+    assert bar.low == 100.0
+    assert bar.volume == 0.0
+
+
 def test_load_from_csv_reports_missing_columns(tmp_path: Path):
     path = tmp_path / "bad_prices.csv"
     pd.DataFrame([{"ticker": "600519", "date": "2024-01-02"}]).to_csv(
@@ -57,3 +116,49 @@ def test_load_from_csv_reports_missing_columns(tmp_path: Path):
     )
     with pytest.raises(ValueError, match="Missing price columns: close"):
         PriceLoader().load_from_csv(path)
+
+
+def test_load_from_fetchers_uses_default_registered_fetcher(monkeypatch):
+    class FakeFetcher:
+        def get_stock_data(self, ticker: str, start_date: str, end_date: str):
+            return pd.DataFrame(
+                [
+                    {"date": "2024-01-02", "close": 10},
+                ]
+            )
+
+    module = ModuleType("data.fetchers.efinance_fetcher")
+    module.EfinanceFetcher = FakeFetcher
+    monkeypatch.setitem(sys.modules, "data.fetchers.efinance_fetcher", module)
+
+    prices = PriceLoader().load_from_fetchers(["000001"], "2024-01-01", "2024-01-31")
+
+    assert list(prices) == ["000001"]
+    assert prices["000001"][0].close == 10.0
+
+
+def test_load_from_fetchers_uses_custom_manager_without_overwriting_it():
+    class FakeFetcher:
+        def get_stock_data(self, ticker: str, start_date: str, end_date: str):
+            return pd.DataFrame(
+                [
+                    {"date": "2024-01-02", "close": 10},
+                ]
+            )
+
+    class FakeManager:
+        def __init__(self):
+            self.calls = []
+
+        def get_fetcher(self, ticker: str):
+            self.calls.append(ticker)
+            return FakeFetcher()
+
+    manager = FakeManager()
+    prices = PriceLoader(manager=manager).load_from_fetchers(
+        ["000001"], "2024-01-01", "2024-01-31"
+    )
+
+    assert manager.calls == ["000001"]
+    assert list(prices) == ["000001"]
+    assert prices["000001"][0].close == 10.0
