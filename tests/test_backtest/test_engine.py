@@ -107,7 +107,7 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
     signals_file = tmp_path / "signals.csv"
     signals_file.write_text(
         "ticker,trade_date,action,position_size\n"
-        "600519,2024-01-02,BUY,0.1\n",
+        "600519,2024-01-05,BUY,0.1\n",
         encoding="utf-8",
     )
     calls = []
@@ -116,8 +116,8 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
         def load_from_fetchers(self, tickers, start_date, end_date):
             calls.append((tickers, start_date, end_date))
             all_prices = [
-                PriceBar("600519", "2024-01-02", 100, 100, 100, 100),
-                PriceBar("600519", "2024-01-05", 110, 110, 110, 110),
+                PriceBar("600519", "2024-01-05", 100, 100, 100, 100),
+                PriceBar("600519", "2024-01-20", 110, 110, 110, 110),
             ]
             return {
                 "600519": [
@@ -129,10 +129,10 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
 
     metrics = BacktestEngine(initial_capital=10000.0).run_from_csv(
         signals_file=signals_file,
-        config=BacktestConfig(hold_days=3),
+        config=BacktestConfig(hold_days=5),
     )
 
-    assert calls == [(["600519"], "2024-01-02", "2024-01-05")]
+    assert calls == [(["600519"], "2024-01-05", "2024-01-20")]
     assert metrics.total_return == 0.01
     assert metrics.trade_count == 1
 

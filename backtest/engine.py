@@ -88,7 +88,7 @@ class BacktestEngine:
             dates = [date.fromisoformat(signal.trade_date) for signal in signals]
             tickers = sorted({signal.ticker for signal in signals})
             start_date = min(dates).isoformat()
-            end_date = (max(dates) + timedelta(days=run_config.hold_days)).isoformat()
+            end_date = self._fetch_window_end_date(max(dates), run_config.hold_days)
             prices = PriceLoader().load_from_fetchers(tickers, start_date, end_date)
         else:
             prices_path = Path(prices_file)
@@ -144,6 +144,10 @@ class BacktestEngine:
         return replace(
             config, **{key: value for key, value in values.items() if key in allowed}
         )
+
+    def _fetch_window_end_date(self, max_signal_date: date, hold_days: int) -> str:
+        buffer_days = max(hold_days * 3, hold_days + 7, 14)
+        return (max_signal_date + timedelta(days=buffer_days)).isoformat()
 
     def _normalize_price_data(
         self, price_data: dict[str, dict[str, float] | list[PriceBar]]
