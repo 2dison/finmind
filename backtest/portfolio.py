@@ -14,6 +14,12 @@ from backtest.types import (
 
 @dataclass(frozen=True)
 class PortfolioResult:
+    """Portfolio output with a realized-only equity curve.
+
+    The equity curve includes START and trade exit points only. Open positions
+    are not marked to market here, so position_value remains 0.0.
+    """
+
     initial_capital: float
     final_capital: float
     trades: list[TradeRecord] = field(default_factory=list)
@@ -32,11 +38,15 @@ class PortfolioSimulator:
     ) -> PortfolioResult:
         cash = self._config.initial_capital
         trades: list[TradeRecord] = []
+        pending_pnl: list[tuple[str, float]] = []
         skipped = 0
         missing_prices = 0
 
         sorted_signals = sorted(signals, key=lambda s: (s.trade_date, s.ticker))
         for signal in sorted_signals:
+            cash, pending_pnl = self._settle_due_pnl(
+                cash, pending_pnl, signal.trade_date
+            )
             if signal.action != "BUY":
                 skipped += 1
                 continue
@@ -75,23 +85,23 @@ class PortfolioSimulator:
             )
             pnl = gross_exit_value - exit_cost - position_value
             pnl_pct = pnl / position_value if position_value else 0.0
-            cash += pnl
-            trades.append(
-                TradeRecord(
-                    ticker=signal.ticker,
-                    entry_date=exit_decision.entry_date,
-                    exit_date=exit_decision.exit_date,
-                    entry_price=exit_decision.entry_price,
-                    exit_price=exit_decision.exit_price,
-                    action="BUY",
-                    position_size=position_size,
-                    shares=shares,
-                    pnl=round(pnl, 6),
-                    pnl_pct=round(pnl_pct, 6),
-                    exit_reason=exit_decision.exit_reason,
-                )
+            trade = TradeRecord(
+                ticker=signal.ticker,
+                entry_date=exit_decision.entry_date,
+                exit_date=exit_decision.exit_date,
+                entry_price=exit_decision.entry_price,
+                exit_price=exit_decision.exit_price,
+                action="BUY",
+                position_size=position_size,
+                shares=shares,
+                pnl=round(pnl, 6),
+                pnl_pct=round(pnl_pct, 6),
+                exit_reason=exit_decision.exit_reason,
             )
+            trades.append(trade)
+            pending_pnl.append((trade.exit_date, trade.pnl))
 
+        cash, pending_pnl = self._settle_due_pnl(cash, pending_pnl, None)
         equity_curve = self._build_equity_curve(trades)
         return PortfolioResult(
             initial_capital=self._config.initial_capital,
@@ -101,6 +111,20 @@ class PortfolioSimulator:
             skipped_signals=skipped,
             missing_price_signals=missing_prices,
         )
+
+    def _settle_due_pnl(
+        self,
+        cash: float,
+        pending_pnl: list[tuple[str, float]],
+        as_of_date: str | None,
+    ) -> tuple[float, list[tuple[str, float]]]:
+        remaining: list[tuple[str, float]] = []
+        for exit_date, pnl in pending_pnl:
+            if as_of_date is None or exit_date <= as_of_date:
+                cash += pnl
+            else:
+                remaining.append((exit_date, pnl))
+        return cash, remaining
 
     def _build_equity_curve(self, trades: list[TradeRecord]) -> list[EquityPoint]:
         points = [
