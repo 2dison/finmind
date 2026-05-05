@@ -1,5 +1,9 @@
+from datetime import date
+
 from backtest.engine import BacktestEngine
 from backtest.types import BacktestConfig, PriceBar
+from storage.database import get_engine, get_session
+from storage.models import AnalysisRecord, Base
 
 
 def make_sample_records(actions=None):
@@ -175,4 +179,88 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
     assert metrics.trade_count == 1
     assert metrics.details["initial_capital"] == 10000.0
     assert metrics.details["final_capital"] == 10100.0
+
+
+def _seed_analysis_rows(tmp_path, rows: list[tuple[str, date]]) -> str:
+    db_file = tmp_path / "run_from_db.sqlite"
+    url = f"sqlite:///{db_file.as_posix()}"
+    eng = get_engine(url)
+    Base.metadata.create_all(eng)
+    with get_session(eng) as session:
+        for ticker, trade_d in rows:
+            session.add(
+                AnalysisRecord(
+                    ticker=ticker,
+                    trade_date=trade_d,
+                    mode="parallel",
+                    signals_json=[],
+                    decision_json={"action": "HOLD", "position_size": 0.0},
+                    report_md="",
+                )
+            )
+    return url
+
+
+def test_run_from_db_single_ticker_filter(tmp_path, monkeypatch):
+    url = _seed_analysis_rows(
+        tmp_path,
+        [
+            ("600519", date(2024, 1, 2)),
+            ("000858", date(2024, 1, 3)),
+        ],
+    )
+    captured: list = []
+    orig = BacktestEngine.run_from_records
+
+    def grab(self, records, price_data=None, hold_days=None):
+        captured.append(records)
+        return orig(self, records, price_data=price_data, hold_days=hold_days)
+
+    monkeypatch.setattr(BacktestEngine, "run_from_records", grab)
+    BacktestEngine().run_from_db(ticker="600519", db_url=url)
+    assert len(captured) == 1
+    assert {r["ticker"] for r in captured[0]} == {"600519"}
+
+
+def test_run_from_db_comma_separated_tickers_uses_in_filter(tmp_path, monkeypatch):
+    url = _seed_analysis_rows(
+        tmp_path,
+        [
+            ("600519", date(2024, 1, 2)),
+            ("000858", date(2024, 1, 3)),
+            ("999999", date(2024, 1, 4)),
+        ],
+    )
+    captured: list = []
+    orig = BacktestEngine.run_from_records
+
+    def grab(self, records, price_data=None, hold_days=None):
+        captured.append(records)
+        return orig(self, records, price_data=price_data, hold_days=hold_days)
+
+    monkeypatch.setattr(BacktestEngine, "run_from_records", grab)
+    BacktestEngine().run_from_db(ticker="600519, 000858", db_url=url)
+    assert len(captured) == 1
+    assert {r["ticker"] for r in captured[0]} == {"600519", "000858"}
+
+
+def test_run_from_db_none_ticker_loads_all(tmp_path, monkeypatch):
+    url = _seed_analysis_rows(
+        tmp_path,
+        [
+            ("600519", date(2024, 1, 2)),
+            ("000858", date(2024, 1, 3)),
+        ],
+    )
+    captured: list = []
+    orig = BacktestEngine.run_from_records
+
+    def grab(self, records, price_data=None, hold_days=None):
+        captured.append(records)
+        return orig(self, records, price_data=price_data, hold_days=hold_days)
+
+    monkeypatch.setattr(BacktestEngine, "run_from_records", grab)
+    BacktestEngine().run_from_db(ticker=None, db_url=url)
+    assert len(captured) == 1
+    assert {r["ticker"] for r in captured[0]} == {"600519", "000858"}
 

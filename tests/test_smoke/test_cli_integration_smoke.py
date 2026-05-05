@@ -1,9 +1,13 @@
+from datetime import date
 from pathlib import Path
 
 from typer.testing import CliRunner
 
 import main
 from agents.common.states import AnalysisResult, BacktestMetrics, FinalDecision
+from backtest.engine import BacktestEngine
+from storage.database import get_engine, get_session
+from storage.models import AnalysisRecord, Base
 
 
 runner = CliRunner()
@@ -131,3 +135,68 @@ def test_cli_backtest_tickers_passes_full_string_to_db(monkeypatch):
     result = runner.invoke(main.app, ["backtest", "--tickers", "600519,000858"])
     assert result.exit_code == 0
     assert captured.get("ticker") == "600519,000858"
+
+
+def test_cli_backtest_tickers_comma_filters_db_records(tmp_path, monkeypatch):
+    db_file = Path(tmp_path) / "cli_bt.db"
+    url = f"sqlite:///{db_file.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", url)
+
+    db_eng = get_engine(url)
+    Base.metadata.create_all(db_eng)
+    with get_session(db_eng) as session:
+        for ticker, trade_d in [
+            ("600519", date(2024, 1, 2)),
+            ("000858", date(2024, 1, 3)),
+            ("999999", date(2024, 1, 4)),
+        ]:
+            session.add(
+                AnalysisRecord(
+                    ticker=ticker,
+                    trade_date=trade_d,
+                    mode="parallel",
+                    signals_json=[],
+                    decision_json={"action": "HOLD", "position_size": 0.0},
+                    report_md="",
+                )
+            )
+
+    captured_batches: list = []
+    orig_rf = BacktestEngine.run_from_records
+
+    def grab(self, records, price_data=None, hold_days=None):
+        captured_batches.append(records)
+        return orig_rf(self, records, price_data=price_data, hold_days=hold_days)
+
+    monkeypatch.setattr(BacktestEngine, "run_from_records", grab)
+
+    result = runner.invoke(main.app, ["backtest", "--tickers", "600519,000858"])
+    assert result.exit_code == 0
+    assert len(captured_batches) == 1
+    assert {r["ticker"] for r in captured_batches[0]} == {"600519", "000858"}
+
+
+def test_cli_backtest_missing_signals_file_friendly_error(tmp_path):
+    missing = tmp_path / "missing_signals.csv"
+    result = runner.invoke(main.app, ["backtest", "--signals-file", str(missing)])
+    assert result.exit_code == 1
+    assert "找不到回测文件" in result.stdout
+    collapsed = result.stdout.replace("\n", "")
+    assert str(missing) in collapsed
+
+
+def test_cli_backtest_missing_prices_file_friendly_error(tmp_path):
+    signals = tmp_path / "signals.csv"
+    signals.write_text(
+        "ticker,trade_date,action,position_size\n600519,2024-01-02,BUY,0.1\n",
+        encoding="utf-8",
+    )
+    missing_prices = tmp_path / "no_prices.csv"
+    result = runner.invoke(
+        main.app,
+        ["backtest", "--signals-file", str(signals), "--prices-file", str(missing_prices)],
+    )
+    assert result.exit_code == 1
+    assert "找不到回测文件" in result.stdout
+    collapsed = result.stdout.replace("\n", "")
+    assert str(missing_prices) in collapsed

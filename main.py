@@ -248,7 +248,7 @@ def backtest(
     output: str = typer.Option(
         "console",
         "--output", "-o",
-        help="输出方式：console / markdown / json（后两者会写入报告文件）",
+        help="console 仅终端表格；markdown/json 另写入报告目录下的 md、json、csv 文件",
     ),
     output_dir: str = typer.Option(
         "./results/backtests",
@@ -306,11 +306,19 @@ def backtest(
     engine = BacktestEngine(initial_capital=capital, config=bt_config)
     with console.status("[bold green]回测计算中..."):
         if signals_file:
-            metrics = engine.run_from_csv(
-                signals_file=signals_file,
-                prices_file=prices_file,
-                config=bt_config,
-            )
+            try:
+                metrics = engine.run_from_csv(
+                    signals_file=signals_file,
+                    prices_file=prices_file,
+                    config=bt_config,
+                )
+            except FileNotFoundError as exc:
+                missing = getattr(exc, "filename", None) or (
+                    exc.args[0] if exc.args else None
+                )
+                path_show = str(missing) if missing is not None else "（未知路径）"
+                console.print(f"[red]错误：找不到回测文件：{path_show}[/red]")
+                raise typer.Exit(code=1)
         else:
             metrics = engine.run_from_db(
                 ticker=selected_ticker,

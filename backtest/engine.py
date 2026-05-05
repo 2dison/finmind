@@ -237,22 +237,33 @@ class BacktestEngine:
             engine = get_engine(url)
             with get_session(engine) as session:
                 query = session.query(AnalysisRecord)
-                if ticker:
-                    query = query.filter_by(ticker=ticker)
+                if ticker is not None:
+                    stripped = ticker.strip()
+                    if stripped:
+                        tickers_list = [
+                            t.strip() for t in stripped.split(",") if t.strip()
+                        ]
+                        if tickers_list:
+                            if len(tickers_list) == 1:
+                                query = query.filter_by(ticker=tickers_list[0])
+                            else:
+                                query = query.filter(
+                                    AnalysisRecord.ticker.in_(tickers_list)
+                                )
                 if start_date:
                     query = query.filter(AnalysisRecord.trade_date >= start_date)
                 if end_date:
                     query = query.filter(AnalysisRecord.trade_date <= end_date)
                 db_records = query.order_by(AnalysisRecord.trade_date).all()
 
-            records = [
-                {
-                    "ticker": r.ticker,
-                    "trade_date": r.trade_date.isoformat(),
-                    "decision_json": r.decision_json or {},
-                }
-                for r in db_records
-            ]
+                records = [
+                    {
+                        "ticker": r.ticker,
+                        "trade_date": r.trade_date.isoformat(),
+                        "decision_json": r.decision_json or {},
+                    }
+                    for r in db_records
+                ]
             return self.run_from_records(records)
         except Exception as e:
             logger.error(f"Backtest from DB failed: {e}")
