@@ -1,4 +1,5 @@
-﻿from backtest.engine import BacktestEngine
+from backtest.engine import BacktestEngine
+from backtest.types import PriceBar
 
 
 def make_sample_records(actions=None):
@@ -51,4 +52,32 @@ def test_backtest_metrics_fields():
     assert hasattr(metrics, "win_rate")
     assert hasattr(metrics, "trade_count")
     assert hasattr(metrics, "period")
+
+
+def test_backtest_engine_run_from_records_uses_real_prices():
+    engine = BacktestEngine(initial_capital=10000.0)
+    records = [
+        {"ticker": "600519", "trade_date": "2024-01-02", "decision_json": {"action": "BUY", "position_size": 0.1}},
+    ]
+    price_bars = {
+        "600519": [
+            PriceBar("600519", "2024-01-02", 100, 100, 100, 100),
+            PriceBar("600519", "2024-01-03", 110, 110, 110, 110),
+        ]
+    }
+    metrics = engine.run_from_records(records, price_data=price_bars, hold_days=2)
+    assert metrics.total_return == 0.01
+    assert metrics.trade_count == 1
+    assert metrics.details["final_capital"] == 10100.0
+
+
+def test_backtest_engine_rejects_empty_csv_path(tmp_path):
+    engine = BacktestEngine()
+    missing = tmp_path / "missing.csv"
+    try:
+        engine.run_from_csv(signals_file=missing)
+    except FileNotFoundError as exc:
+        assert "missing.csv" in str(exc)
+    else:
+        raise AssertionError("run_from_csv should raise FileNotFoundError")
 

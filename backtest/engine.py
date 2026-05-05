@@ -1,9 +1,16 @@
 """回测引擎 - 基于历史分析记录模拟交易策略绩效"""
 from __future__ import annotations
-import math
-from dataclasses import dataclass
+
+from dataclasses import asdict, dataclass, fields, replace
+from pathlib import Path
+
 from loguru import logger
 from agents.common.states import BacktestMetrics
+from backtest.metrics import MetricsCalculator
+from backtest.portfolio import PortfolioSimulator
+from backtest.price_loader import PriceLoader
+from backtest.signal_loader import SignalLoader
+from backtest.types import BacktestConfig, PriceBar, SignalRecord
 
 
 @dataclass
@@ -28,167 +35,173 @@ class BacktestEngine:
     3. 计算总收益、最大回撤、夏普比率等指标
     """
 
-    def __init__(self, initial_capital: float = 100_000.0, config: dict | None = None):
+    def __init__(
+        self,
+        initial_capital: float = 100_000.0,
+        config: dict | BacktestConfig | None = None,
+    ):
         self._initial_capital = initial_capital
-        self._config = config or {}
+        self._config = config
 
     def run_from_records(
         self,
         records: list[dict],
-        price_data: dict[str, dict[str, float]] | None = None,
+        price_data: dict[str, dict[str, float] | list[PriceBar]] | None = None,
         hold_days: int = 5,
     ) -> BacktestMetrics:
         """基于历史分析记录回测
 
         Args:
             records: 分析记录列表，每条包含 ticker, trade_date, decision_json
-            price_data: {ticker: {date: close_price}} 的价格数据
+            price_data: {ticker: {date: close_price}} 或 {ticker: [PriceBar]} 的价格数据
             hold_days: 持有天数
 
         Returns:
             BacktestMetrics 对象
         """
-        if not records:
-            return BacktestMetrics(
-                ticker="PORTFOLIO",
-                period="N/A",
-                total_return=0.0,
-                max_drawdown=0.0,
-                sharpe_ratio=0.0,
-                win_rate=0.0,
-                trade_count=0,
-            )
+        config = self._build_config({"hold_days": hold_days})
+        signals = SignalLoader().load_from_records(records)
+        prices = (
+            self._normalize_price_data(price_data)
+            if price_data
+            else self._fallback_flat_prices(signals)
+        )
+        return self._run(signals, prices, config)
 
-        trades = []
-        capital = self._initial_capital
-        equity_curve = [capital]
+    def run_from_csv(
+        self,
+        signals_file: str | Path,
+        prices_file: str | Path | None = None,
+        config: dict | BacktestConfig | None = None,
+    ) -> BacktestMetrics:
+        """从 CSV 信号文件运行回测，可选加载 CSV 价格文件。"""
+        signals_path = Path(signals_file)
+        if not signals_path.exists():
+            raise FileNotFoundError(signals_path)
 
-        for record in sorted(records, key=lambda r: r["trade_date"]):
-            ticker = record["ticker"]
-            trade_date = record["trade_date"]
-            decision = record.get("decision_json", {})
-            action = decision.get("action", "HOLD")
-            position_size = float(decision.get("position_size", 0.05))
+        signals = SignalLoader().load_from_csv(signals_path)
+        if prices_file is None:
+            prices = self._fallback_flat_prices(signals)
+        else:
+            prices_path = Path(prices_file)
+            if not prices_path.exists():
+                raise FileNotFoundError(prices_path)
+            prices = PriceLoader().load_from_csv(prices_path)
+        return self._run(signals, prices, self._build_config(config))
 
-            if action == "HOLD":
+    def _run(
+        self,
+        signals: list[SignalRecord],
+        prices: dict[str, list[PriceBar]],
+        config: BacktestConfig,
+    ) -> BacktestMetrics:
+        if not signals:
+            return self._empty_metrics("PORTFOLIO", config.initial_capital)
+
+        result = PortfolioSimulator(config).run(signals, prices)
+        metrics = MetricsCalculator().calculate(
+            ticker=self._ticker_label(signals),
+            period=self._period_label(signals),
+            initial_capital=result.initial_capital,
+            final_capital=result.final_capital,
+            trades=result.trades,
+            equity_curve=result.equity_curve,
+        )
+        metrics.details.update(
+            {
+                "trades": [asdict(trade) for trade in result.trades],
+                "equity_curve": [asdict(point) for point in result.equity_curve],
+                "skipped_signals": result.skipped_signals,
+                "missing_price_signals": result.missing_price_signals,
+            }
+        )
+        return metrics
+
+    def _build_config(
+        self, override: dict | BacktestConfig | None = None
+    ) -> BacktestConfig:
+        config = BacktestConfig(initial_capital=self._initial_capital)
+        config = self._merge_config(config, self._config)
+        return self._merge_config(config, override)
+
+    def _merge_config(
+        self, config: BacktestConfig, override: dict | BacktestConfig | None
+    ) -> BacktestConfig:
+        if override is None:
+            return config
+        values = (
+            asdict(override) if isinstance(override, BacktestConfig) else dict(override)
+        )
+        allowed = {field.name for field in fields(BacktestConfig)}
+        return replace(
+            config, **{key: value for key, value in values.items() if key in allowed}
+        )
+
+    def _normalize_price_data(
+        self, price_data: dict[str, dict[str, float] | list[PriceBar]]
+    ) -> dict[str, list[PriceBar]]:
+        normalized: dict[str, list[PriceBar]] = {}
+        for ticker, values in price_data.items():
+            if isinstance(values, list):
+                normalized[str(ticker)] = sorted(values, key=lambda bar: bar.date)
                 continue
 
-            if price_data and ticker in price_data:
-                prices = price_data[ticker]
-                entry_price = prices.get(trade_date)
-                if entry_price is None:
-                    dates = sorted(prices.keys())
-                    future_dates = [d for d in dates if d >= trade_date]
-                    if not future_dates:
-                        continue
-                    entry_price = prices[future_dates[0]]
-                    entry_actual_date = future_dates[0]
-                else:
-                    entry_actual_date = trade_date
+            bars = [
+                PriceBar(
+                    str(ticker),
+                    str(date),
+                    float(close),
+                    float(close),
+                    float(close),
+                    float(close),
+                )
+                for date, close in values.items()
+            ]
+            normalized[str(ticker)] = sorted(bars, key=lambda bar: bar.date)
+        return normalized
 
-                exit_actual_date = self._add_trading_days(entry_actual_date, hold_days, sorted(prices.keys()))
-                exit_price = prices.get(exit_actual_date, entry_price * 1.02)
-            else:
-                entry_price = 100.0
-                exit_price = 100.0 * (1.02 if action == "BUY" else 0.98)
-                entry_actual_date = trade_date
-                exit_actual_date = trade_date
+    def _fallback_flat_prices(
+        self, signals: list[SignalRecord]
+    ) -> dict[str, list[PriceBar]]:
+        prices: dict[str, list[PriceBar]] = {}
+        for signal in signals:
+            prices.setdefault(signal.ticker, []).append(
+                PriceBar(signal.ticker, signal.trade_date, 100.0, 100.0, 100.0, 100.0)
+            )
+        return {
+            ticker: sorted(bars, key=lambda bar: bar.date)
+            for ticker, bars in prices.items()
+        }
 
-            position_value = capital * min(position_size, 0.2)
-            shares = position_value / entry_price if entry_price > 0 else 0
-
-            if action == "BUY":
-                pnl = shares * (exit_price - entry_price)
-            elif action == "SELL":
-                pnl = shares * (entry_price - exit_price)
-            else:
-                pnl = 0.0
-
-            pnl_pct = pnl / position_value if position_value > 0 else 0.0
-            capital += pnl
-            equity_curve.append(capital)
-
-            trades.append(Trade(
-                ticker=ticker,
-                entry_date=entry_actual_date,
-                exit_date=exit_actual_date,
-                entry_price=entry_price,
-                exit_price=exit_price,
-                action=action,
-                position_size=position_size,
-                pnl=pnl,
-                pnl_pct=pnl_pct,
-            ))
-
-        return self._compute_metrics(trades, equity_curve, records)
-
-    def _add_trading_days(self, start_date: str, days: int, all_dates: list[str]) -> str:
-        future = [d for d in all_dates if d > start_date]
-        if len(future) >= days:
-            return future[days - 1]
-        return future[-1] if future else start_date
-
-    def _compute_metrics(
-        self,
-        trades: list[Trade],
-        equity_curve: list[float],
-        records: list[dict],
+    def _empty_metrics(
+        self, ticker: str, initial_capital: float | None = None
     ) -> BacktestMetrics:
-        total_return = (equity_curve[-1] - equity_curve[0]) / equity_curve[0] if equity_curve else 0.0
-        max_drawdown = self._calc_max_drawdown(equity_curve)
-        sharpe = self._calc_sharpe(equity_curve)
-        win_rate = sum(1 for t in trades if t.pnl > 0) / len(trades) if trades else 0.0
-
-        dates = [r["trade_date"] for r in records]
-        period = f"{min(dates)} ~ {max(dates)}" if dates else "N/A"
-
-        tickers = list(set(r["ticker"] for r in records))
-        ticker_str = tickers[0] if len(tickers) == 1 else f"PORTFOLIO({len(tickers)})"
-
+        capital = self._initial_capital if initial_capital is None else initial_capital
         return BacktestMetrics(
-            ticker=ticker_str,
-            period=period,
-            total_return=round(total_return, 4),
-            max_drawdown=round(max_drawdown, 4),
-            sharpe_ratio=round(sharpe, 3),
-            win_rate=round(win_rate, 4),
-            trade_count=len(trades),
+            ticker=ticker,
+            period="N/A",
+            total_return=0.0,
+            max_drawdown=0.0,
+            sharpe_ratio=0.0,
+            win_rate=0.0,
+            trade_count=0,
             details={
-                "initial_capital": self._initial_capital,
-                "final_capital": round(equity_curve[-1] if equity_curve else self._initial_capital, 2),
-                "total_trades": len(trades),
-                "winning_trades": sum(1 for t in trades if t.pnl > 0),
-                "losing_trades": sum(1 for t in trades if t.pnl <= 0),
-                "avg_pnl_pct": round(sum(t.pnl_pct for t in trades) / len(trades), 4) if trades else 0.0,
+                "initial_capital": capital,
+                "final_capital": capital,
+                "trades": [],
+                "equity_curve": [],
+                "skipped_signals": 0,
+                "missing_price_signals": 0,
             },
         )
 
-    def _calc_max_drawdown(self, equity_curve: list[float]) -> float:
-        if not equity_curve:
-            return 0.0
-        peak = equity_curve[0]
-        max_dd = 0.0
-        for val in equity_curve:
-            if val > peak:
-                peak = val
-            dd = (peak - val) / peak if peak > 0 else 0.0
-            if dd > max_dd:
-                max_dd = dd
-        return max_dd
+    def _period_label(self, signals: list[SignalRecord]) -> str:
+        dates = [signal.trade_date for signal in signals]
+        return f"{min(dates)} ~ {max(dates)}" if dates else "N/A"
 
-    def _calc_sharpe(self, equity_curve: list[float], risk_free_rate: float = 0.03) -> float:
-        if len(equity_curve) < 2:
-            return 0.0
-        returns = [(equity_curve[i] - equity_curve[i - 1]) / equity_curve[i - 1]
-                   for i in range(1, len(equity_curve))]
-        if not returns:
-            return 0.0
-        avg_return = sum(returns) / len(returns)
-        std_return = math.sqrt(sum((r - avg_return) ** 2 for r in returns) / len(returns))
-        if std_return == 0:
-            return 0.0
-        daily_rf = risk_free_rate / 252
-        return (avg_return - daily_rf) / std_return * math.sqrt(252)
+    def _ticker_label(self, signals: list[SignalRecord]) -> str:
+        tickers = sorted({signal.ticker for signal in signals})
+        return tickers[0] if len(tickers) == 1 else f"PORTFOLIO({len(tickers)})"
 
     def run_from_db(
         self,
