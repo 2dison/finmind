@@ -35,9 +35,11 @@ def _should_redact_config_value(key: str, value) -> bool:
     normalized_key = key.lower()
     if any(marker in normalized_key for marker in SECRET_MARKERS):
         return True
+    if normalized_key == "database_url":
+        return True
     return (
         isinstance(value, str)
-        and (normalized_key == "database_url" or normalized_key.endswith("_url"))
+        and normalized_key.endswith("_url")
         and "://" in value
         and "@" in value
     )

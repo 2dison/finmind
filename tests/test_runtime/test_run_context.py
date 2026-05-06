@@ -29,9 +29,11 @@ def test_sanitize_config_redacts_secret_values():
             "list_value": [{"telegram_bot_token": "token"}],
         }
     )
+    sqlite_sanitized = sanitize_config({"database_url": "sqlite:///finmind.db"})
     assert sanitized["llm_provider"] == "openai"
     assert sanitized["openai_api_key"] == "***REDACTED***"
     assert sanitized["database_url"] == "***REDACTED***"
+    assert sqlite_sanitized["database_url"] == "***REDACTED***"
     assert sanitized["nested"]["smtp_password"] == "***REDACTED***"
     assert sanitized["nested"]["quick_model"] == "gpt-4.1-mini"
     assert sanitized["list_value"][0]["telegram_bot_token"] == "***REDACTED***"
