@@ -1,4 +1,4 @@
-﻿import pytest
+import pytest
 from datetime import date
 from storage.database import get_engine, get_session
 from storage.models import Base
@@ -37,4 +37,22 @@ def test_watchlist_add_and_list(db_session):
     assert len(items) == 2
     cn_items = repo.list_by_market("CN")
     assert len(cn_items) == 1
+
+
+def test_analysis_repository_saves_audit_fields(db_session):
+    repo = AnalysisRepository(db_session)
+    record = repo.save(
+        ticker="600519",
+        trade_date=date(2024, 1, 15),
+        mode="parallel",
+        signals_json=[],
+        decision_json={"action": "HOLD"},
+        report_md="# Test Report",
+        run_id="analysis_20260506_101500_abcd1234",
+        input_snapshot_json={"tickers": ["600519"]},
+        model_config_json={"llm_provider": "openai"},
+        data_sources_json={"price": [{"source": "efinance", "status": "success"}]},
+    )
+    assert record.run_id == "analysis_20260506_101500_abcd1234"
+    assert record.input_snapshot_json["tickers"] == ["600519"]
 

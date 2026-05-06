@@ -1,5 +1,7 @@
-﻿from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, patch
 from agents.common.states import AnalysisResult, AnalystSignal, FinalDecision
+from storage.database import get_engine, get_session
+from storage.models import AnalysisRecord, Base, RunRecord
 
 
 def make_mock_result(ticker, action="BUY"):
@@ -58,4 +60,27 @@ def test_pipeline_error_isolation():
     tickers = [r.ticker for r in results]
     assert "600519" in tickers
     assert "000858" in tickers
+
+
+def test_pipeline_persists_successful_run_context(tmp_path, monkeypatch):
+    from pipeline.pipeline import AnalysisPipeline
+
+    db_file = tmp_path / "pipeline_run.db"
+    pipeline = AnalysisPipeline(config={"max_workers": 1, "database_url": f"sqlite:///{db_file.as_posix()}", "llm_provider": "openai", "quick_model": "gpt-4.1-mini"})
+    mock_engine = MagicMock()
+    mock_engine.analyze.side_effect = lambda ticker, *args, **kwargs: make_mock_result(ticker)
+    pipeline._engine = mock_engine
+
+    results = pipeline.run(["600519"], mode="parallel", notify=False)
+    assert len(results) == 1
+
+    engine = get_engine(f"sqlite:///{db_file.as_posix()}")
+    with get_session(engine) as session:
+        run = session.query(RunRecord).one()
+        analysis = session.query(AnalysisRecord).one()
+        assert run.status == "success"
+        assert run.run_type == "analysis"
+        assert run.output_json["result_count"] == 1
+        assert analysis.run_id == run.run_id
+        assert analysis.model_config_json["quick_model"] == "gpt-4.1-mini"
 

@@ -6,6 +6,7 @@ from loguru import logger
 from agents.common.states import AnalysisResult, MarketReviewResult
 from agents.engine import AnalysisEngine
 from notification.dispatcher import NotificationDispatcher
+from runtime.run_context import RunContext, sanitize_config
 
 
 def _build_dispatcher() -> NotificationDispatcher:
@@ -74,6 +75,35 @@ class AnalysisPipeline:
         if trade_date is None:
             trade_date = datetime.now().strftime("%Y-%m-%d")
 
+        run_id = None
+        run_context = None
+        input_snapshot_json = {
+            "tickers": tickers,
+            "mode": mode,
+            "trade_date": trade_date,
+            "notify": notify,
+            "selected_analysts": selected_analysts or [],
+        }
+        model_config_json = self._config
+        db_url = self._config.get("database_url", os.getenv("DATABASE_URL", "sqlite:///finmind.db"))
+        try:
+            from storage.database import ensure_database, get_engine, get_session
+            from storage.repositories.run_repo import RunRepository
+
+            engine = get_engine(db_url)
+            ensure_database(engine)
+            with get_session(engine) as session:
+                repo = RunRepository(session)
+                run_context = RunContext(
+                    repo=repo,
+                    run_type="analysis",
+                    input_json=input_snapshot_json,
+                    config_json=self._config,
+                )
+                run_id = run_context.start()
+        except Exception as exc:
+            logger.warning(f"Failed to create run record: {exc}")
+
         logger.info(f"Pipeline: analyzing {len(tickers)} stocks with mode={mode}, workers={self._max_workers}")
         results: list[AnalysisResult] = []
 
@@ -106,10 +136,31 @@ class AnalysisPipeline:
                 except Exception as e:
                     logger.error(f"Pipeline: unexpected error for {ticker}: {e}")
 
-        self._save_results(results)
+        self._save_results(
+            results,
+            run_id=run_id,
+            input_snapshot_json=input_snapshot_json,
+            model_config_json=model_config_json,
+        )
 
         if notify and results:
             self._send_notifications(results, trade_date)
+
+        if run_id is not None:
+            try:
+                from storage.database import get_engine, get_session
+                from storage.repositories.run_repo import RunRepository
+
+                engine = get_engine(db_url)
+                with get_session(engine) as session:
+                    RunRepository(session).finish(
+                        run_id,
+                        status="success",
+                        output_json={"result_count": len(results)},
+                        artifact_json={},
+                    )
+            except Exception as exc:
+                logger.warning(f"Failed to finish run record {run_id}: {exc}")
 
         return results
 
@@ -154,7 +205,13 @@ class AnalysisPipeline:
             report_markdown=f"# {market} 市场综述 {date}\n\n{content}",
         )
 
-    def _save_results(self, results: list[AnalysisResult]) -> None:
+    def _save_results(
+        self,
+        results: list[AnalysisResult],
+        run_id: str | None = None,
+        input_snapshot_json: dict | None = None,
+        model_config_json: dict | None = None,
+    ) -> None:
         """保存分析结果到数据库"""
         db_url = self._config.get("database_url", os.getenv("DATABASE_URL", "sqlite:///finmind.db"))
         try:
@@ -179,6 +236,10 @@ class AnalysisPipeline:
                         signals_json=signals_json,
                         decision_json=dict(result.final_decision),
                         report_md=result.report_markdown,
+                        run_id=run_id,
+                        input_snapshot_json=input_snapshot_json,
+                        model_config_json=sanitize_config(model_config_json or {}),
+                        data_sources_json={},
                     )
         except Exception as e:
             logger.warning(f"Failed to save results to database: {e}")
