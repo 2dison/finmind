@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from backtest.price_loader import PriceLoader
+from data.health import FetchResult, SourceAttempt
 
 
 def test_load_from_csv_groups_prices_by_ticker(tmp_path: Path):
@@ -163,15 +164,20 @@ def test_load_from_fetchers_uses_custom_manager_without_overwriting_it():
         def __init__(self):
             self.calls = []
 
-        def get_fetcher(self, ticker: str):
-            self.calls.append(ticker)
-            return FakeFetcher()
+        def fetch_stock_data(self, ticker: str, start_date: str, end_date: str):
+            self.calls.append((ticker, start_date, end_date))
+            data = FakeFetcher().get_stock_data(ticker, start_date, end_date)
+            return FetchResult(
+                data=data,
+                source="fake",
+                attempts=[SourceAttempt("fake", "success", rows=len(data))],
+            )
 
     manager = FakeManager()
     prices = PriceLoader(manager=manager).load_from_fetchers(
         ["000001"], "2024-01-01", "2024-01-31"
     )
 
-    assert manager.calls == ["000001"]
+    assert manager.calls == [("000001", "2024-01-01", "2024-01-31")]
     assert list(prices) == ["000001"]
     assert prices["000001"][0].close == 10.0

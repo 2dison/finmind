@@ -3,6 +3,8 @@ from abc import ABC, abstractmethod
 import pandas as pd
 from loguru import logger
 
+from data.health import FetchResult, SourceAttempt
+
 REQUIRED_OHLCV_COLUMNS = ["date", "open", "high", "low", "close", "volume"]
 
 
@@ -70,4 +72,39 @@ class DataFetcherManager:
         raise RuntimeError(
             f"No available fetcher for {ticker} (market={detected}). "
             f"Configured vendors: {vendors}"
+        )
+
+    def get_fetcher_candidates(
+        self, ticker: str, market: str = "auto"
+    ) -> list[tuple[str, BaseFetcher]]:
+        detected = detect_market(ticker, market)
+        vendors = self._vendor_config.get(detected, [])
+        candidates: list[tuple[str, BaseFetcher]] = []
+        for vendor in vendors:
+            cls = self._fetcher_registry.get(vendor)
+            if cls is not None:
+                candidates.append((vendor, cls()))
+        return candidates
+
+    def fetch_stock_data(
+        self,
+        ticker: str,
+        start_date: str,
+        end_date: str,
+        market: str = "auto",
+    ) -> FetchResult:
+        attempts: list[SourceAttempt] = []
+        for vendor, fetcher in self.get_fetcher_candidates(ticker, market):
+            try:
+                df = fetcher.get_stock_data(ticker, start_date, end_date)
+                rows = len(df)
+                attempts.append(SourceAttempt(source=vendor, status="success", rows=rows))
+                return FetchResult(data=df, source=vendor, attempts=attempts)
+            except Exception as exc:
+                attempts.append(SourceAttempt(source=vendor, status="failed", error=str(exc)))
+                logger.warning(f"{vendor} fetch failed for {ticker}: {exc}")
+
+        raise RuntimeError(
+            f"No data source succeeded for {ticker}: "
+            f"{[attempt.to_dict() for attempt in attempts]}"
         )

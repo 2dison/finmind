@@ -30,11 +30,17 @@ _register_fetchers()
 def get_stock_data(ticker: str, start_date: str, end_date: str) -> str:
     """获取股票历史 K 线数据，返回 JSON 格式的 OHLCV 数据"""
     try:
-        fetcher = _manager.get_fetcher(ticker)
-        df = fetcher.get_stock_data(ticker, start_date, end_date)
+        result = _manager.fetch_stock_data(ticker, start_date, end_date)
+        df = result.data
         if df.empty:
-            return json.dumps({"error": f"No data found for {ticker}", "data": []})
-        return df.tail(30).to_json(orient="records", force_ascii=False)
+            return json.dumps(
+                {"error": f"No data found for {ticker}", "data": [], "audit": result.audit}
+            )
+        payload = {
+            "data": json.loads(df.tail(30).to_json(orient="records", force_ascii=False)),
+            "audit": result.audit,
+        }
+        return json.dumps(payload, ensure_ascii=False, default=str)
     except Exception as e:
         return json.dumps({"error": str(e), "data": []})
 
