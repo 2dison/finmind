@@ -3,6 +3,7 @@ from datetime import date
 from storage.database import get_engine, get_session
 from storage.models import Base
 from storage.repositories.analysis_repo import AnalysisRepository
+from storage.repositories.backtest_repo import BacktestRepository
 from storage.repositories.watchlist_repo import WatchlistRepository
 
 
@@ -55,4 +56,32 @@ def test_analysis_repository_saves_audit_fields(db_session):
     )
     assert record.run_id == "analysis_20260506_101500_abcd1234"
     assert record.input_snapshot_json["tickers"] == ["600519"]
+
+
+def test_backtest_repository_saves_metrics_and_audit_fields(db_session):
+    repo = BacktestRepository(db_session)
+    record = repo.save(
+        ticker="600519",
+        strategy="fixed_days",
+        period="2024-01-02 ~ 2024-01-05",
+        metrics_json={
+            "total_return": 0.1,
+            "max_drawdown": 0.02,
+            "sharpe_ratio": 1.2,
+            "win_rate": 0.5,
+            "trade_count": 1,
+        },
+        run_id="backtest_20260506_101500_abcd1234",
+        input_snapshot_json={"ticker": "600519"},
+        model_config_json={"openai_api_key": "***REDACTED***"},
+        data_sources_json={},
+    )
+
+    assert record.run_id == "backtest_20260506_101500_abcd1234"
+    assert record.total_return == 0.1
+    assert record.max_drawdown == 0.02
+    assert record.sharpe_ratio == 1.2
+    assert record.win_rate == 0.5
+    assert record.trade_count == 1
+    assert record.input_snapshot_json["ticker"] == "600519"
 

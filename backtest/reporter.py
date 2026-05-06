@@ -75,9 +75,14 @@ class BacktestReporter:
         final_capital = details.get("final_capital", 0.0)
         annual_unreliable = details.get("annual_return_unreliable") is True
         annual_suffix = "（区间过短，仅供参考）" if annual_unreliable else ""
+        run_id = params.get("run_id") or "未记录"
         return "\n".join(
             [
                 "# 回测报告",
+                "",
+                "## 运行审计",
+                "",
+                f"- 运行 ID：`{run_id}`",
                 "",
                 "## 回测摘要",
                 "",

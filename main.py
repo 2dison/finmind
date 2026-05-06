@@ -1,5 +1,6 @@
 """FinMind CLI 入口"""
 import os
+from dataclasses import asdict
 from datetime import datetime
 from typing import Optional
 
@@ -206,6 +207,33 @@ def _fail_backtest_run(run_id: str | None, db_url: str, error_message: str) -> N
         console.print(f"[yellow]警告：无法标记运行失败：{exc}[/yellow]")
 
 
+def _save_backtest_result(
+    db_url: str,
+    metrics,
+    strategy: str,
+    run_id: str | None,
+    input_snapshot_json: dict,
+    model_config_json: dict,
+    data_sources_json: dict | None = None,
+) -> None:
+    from storage.database import ensure_database, get_engine, get_session
+    from storage.repositories.backtest_repo import BacktestRepository
+
+    engine = get_engine(db_url)
+    ensure_database(engine)
+    with get_session(engine) as session:
+        BacktestRepository(session).save(
+            ticker=metrics.ticker,
+            strategy=strategy,
+            period=metrics.period,
+            metrics_json=asdict(metrics),
+            run_id=run_id,
+            input_snapshot_json=input_snapshot_json,
+            model_config_json=model_config_json,
+            data_sources_json=data_sources_json or {},
+        )
+
+
 @app.command()
 def backtest(
     ticker: Optional[str] = typer.Option(
@@ -342,6 +370,10 @@ def backtest(
         "capital": capital,
         "hold_days": hold_days,
         "exit_rule": exit_rule,
+        "take_profit": take_profit,
+        "stop_loss": stop_loss,
+        "fee_rate": fee_rate,
+        "slippage_rate": slippage_rate,
         "signals_file": signals_file,
         "prices_file": prices_file,
         "output": out_norm,
@@ -461,6 +493,7 @@ def backtest(
                 "signals_file": signals_file,
                 "prices_file": prices_file,
                 "output": out_norm,
+                "run_id": run_id,
             }
             paths = BacktestReporter(output_dir).write_all(
                 metrics, trade_rows, equity_rows, report_params
@@ -468,6 +501,18 @@ def backtest(
             for label, path in paths.items():
                 console.print(f"[green]{label}：[cyan]{path}[/cyan][/green]")
 
+        from runtime.run_context import sanitize_config
+
+        sanitized_config = sanitize_config(config)
+        _save_backtest_result(
+            db_url=db_url,
+            metrics=metrics,
+            strategy=exit_rule,
+            run_id=run_id,
+            input_snapshot_json=run_input,
+            model_config_json=sanitized_config,
+            data_sources_json={},
+        )
         _finish_backtest_run(run_id, db_url, run_output)
 
         if run_id is not None:

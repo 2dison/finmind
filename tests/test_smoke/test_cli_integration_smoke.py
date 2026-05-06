@@ -8,7 +8,7 @@ import main
 from agents.common.states import AnalysisResult, BacktestMetrics, FinalDecision
 from backtest.engine import BacktestEngine
 from storage.database import get_engine, get_session
-from storage.models import AnalysisRecord, Base, RunRecord
+from storage.models import AnalysisRecord, BacktestResult, Base, RunRecord
 
 
 runner = CliRunner()
@@ -310,6 +310,14 @@ def test_cli_backtest_creates_run_record(tmp_path, monkeypatch):
         assert run.run_type == "backtest"
         assert run.status == "success"
         assert run.input_json["ticker"] == "600519"
+        result = session.query(BacktestResult).one()
+        assert result.run_id == run.run_id
+        assert result.total_return == 0.0
+        assert result.max_drawdown == 0.0
+        assert result.sharpe_ratio == 0.0
+        assert result.win_rate == 0.0
+        assert result.trade_count == 0
+        assert result.input_snapshot_json["ticker"] == "600519"
 
 
 def test_cli_backtest_marks_run_failed_when_report_write_fails(tmp_path, monkeypatch):

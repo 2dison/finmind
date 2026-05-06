@@ -15,14 +15,20 @@ def test_reporter_writes_markdown_json_and_csv(tmp_path: Path):
         EquityPoint("START", 100000, 0, 100000, 0),
         EquityPoint("2024-01-05", 101000, 0, 101000, 0),
     ]
-    paths = BacktestReporter(tmp_path).write_all(metrics, trades, curve, {"ticker": "600519"})
+    run_id = "backtest_20260506_101500_abcd1234"
+    paths = BacktestReporter(tmp_path).write_all(
+        metrics,
+        trades,
+        curve,
+        {"ticker": "600519", "run_id": run_id},
+    )
     assert paths["markdown"].exists()
     assert paths["summary_json"].exists()
     assert paths["trades_csv"].exists()
     assert paths["equity_csv"].exists()
 
     summary = json.loads(paths["summary_json"].read_text(encoding="utf-8"))
-    assert summary["params"] == {"ticker": "600519"}
+    assert summary["params"] == {"ticker": "600519", "run_id": run_id}
     assert summary["metrics"]["ticker"] == "600519"
     assert summary["metrics"]["total_return"] == 0.1
     assert summary["metrics"]["details"]["final_capital"] == 110000
@@ -51,6 +57,8 @@ def test_reporter_writes_markdown_json_and_csv(tmp_path: Path):
     assert equity_frame.loc[1, "total_value"] == 101000
 
     markdown = paths["markdown"].read_text(encoding="utf-8")
+    assert "## 运行审计" in markdown
+    assert run_id in markdown
     assert "回测摘要" in markdown
     assert "参数配置" in markdown
     assert "600519" in markdown
