@@ -33,9 +33,8 @@ def upgrade() -> None:
         sa.Column("finished_at", sa.DateTime(), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=True),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("run_id"),
     )
-    op.create_index("ix_run_records_run_id", "run_records", ["run_id"], unique=False)
+    op.create_index("ix_run_records_run_id", "run_records", ["run_id"], unique=True)
     op.create_index("ix_run_records_run_type", "run_records", ["run_type"], unique=False)
     op.create_index("ix_run_records_status", "run_records", ["status"], unique=False)
 
