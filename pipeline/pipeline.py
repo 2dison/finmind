@@ -324,6 +324,7 @@ class AnalysisPipeline:
             raise
 
     def _append_audit_section(self, result: AnalysisResult, run_id: str | None) -> None:
+        audit_heading = "## 运行审计"
         provider = self._config.get("llm_provider", "openai")
         quick_model = self._config.get("quick_model", "")
         deep_model = self._config.get("deep_model", "")
@@ -331,7 +332,7 @@ class AnalysisPipeline:
         section = "\n".join(
             [
                 "",
-                "## 运行审计",
+                audit_heading,
                 "",
                 f"- 运行 ID：`{run_text}`",
                 f"- 模型供应商：`{provider}`",
@@ -341,7 +342,11 @@ class AnalysisPipeline:
                 "",
             ]
         )
-        result.report_markdown = result.report_markdown.rstrip() + "\n" + section
+        report_markdown = result.report_markdown
+        audit_start = report_markdown.find(audit_heading)
+        if audit_start >= 0:
+            report_markdown = report_markdown[:audit_start]
+        result.report_markdown = report_markdown.rstrip() + "\n" + section
 
     def _count_failed_results(self, results: list[AnalysisResult], total_count: int) -> int:
         missing_count = max(total_count - len(results), 0)

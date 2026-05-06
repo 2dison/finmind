@@ -192,6 +192,61 @@ def test_pipeline_appends_audit_section_to_reports(tmp_path):
     assert "模型供应商" in result.report_markdown
 
 
+def test_pipeline_audit_section_is_idempotent_and_refreshes_run_id(tmp_path):
+    from pipeline.pipeline import AnalysisPipeline
+
+    db_file = tmp_path / "audit_idempotent.db"
+    pipeline = AnalysisPipeline(config={"max_workers": 1, "database_url": f"sqlite:///{db_file.as_posix()}", "llm_provider": "openai"})
+    result = make_mock_result("600519")
+
+    pipeline._append_audit_section(result, "analysis_old")
+    pipeline._append_audit_section(result, "analysis_new")
+
+    assert result.report_markdown.count("## 运行审计") == 1
+    assert "analysis_new" in result.report_markdown
+    assert "analysis_old" not in result.report_markdown
+
+
+def test_pipeline_failure_result_includes_audit_section(tmp_path):
+    from pipeline.pipeline import AnalysisPipeline
+
+    db_file = tmp_path / "audit_failure.db"
+    pipeline = AnalysisPipeline(config={"max_workers": 1, "database_url": f"sqlite:///{db_file.as_posix()}", "llm_provider": "openai"})
+    mock_engine = MagicMock()
+    mock_engine.analyze.side_effect = RuntimeError("Simulated failure")
+    pipeline._engine = mock_engine
+
+    result = pipeline.run(["FAIL"], notify=False)[0]
+    assert "Analysis Failed" in result.report_markdown
+    assert "## 运行审计" in result.report_markdown
+    assert "运行 ID" in result.report_markdown
+
+
+def test_pipeline_audit_section_does_not_expose_sensitive_config(tmp_path):
+    from pipeline.pipeline import AnalysisPipeline
+
+    db_file = tmp_path / "audit_sensitive.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    pipeline = AnalysisPipeline(config={
+        "max_workers": 1,
+        "database_url": db_url,
+        "llm_provider": "openai",
+        "openai_api_key": "sk-secret",
+        "quick_model": "gpt-4.1-mini",
+        "deep_model": "gpt-4.1",
+    })
+    mock_engine = MagicMock()
+    mock_engine.analyze.side_effect = lambda ticker, *args, **kwargs: make_mock_result(ticker)
+    pipeline._engine = mock_engine
+
+    result = pipeline.run(["600519"], notify=False)[0]
+    assert "## 运行审计" in result.report_markdown
+    assert "openai_api_key" not in result.report_markdown
+    assert "database_url" not in result.report_markdown
+    assert "sk-secret" not in result.report_markdown
+    assert db_url not in result.report_markdown
+
+
 def test_pipeline_marks_run_failed_when_notification_raises(tmp_path):
     from pipeline.pipeline import AnalysisPipeline
 
