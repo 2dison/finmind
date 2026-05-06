@@ -180,6 +180,32 @@ def _format_detail_value(key: str, value: object) -> str:
     return str(value)
 
 
+def _finish_backtest_run(run_id: str | None, db_url: str, output_json: dict) -> None:
+    if run_id is None:
+        return
+    try:
+        from storage.database import get_engine, get_session
+        from storage.repositories.run_repo import RunRepository
+
+        with get_session(get_engine(db_url)) as session:
+            RunRepository(session).finish(run_id, output_json=output_json)
+    except Exception as exc:
+        console.print(f"[yellow]警告：无法更新运行记录：{exc}[/yellow]")
+
+
+def _fail_backtest_run(run_id: str | None, db_url: str, error_message: str) -> None:
+    if run_id is None:
+        return
+    try:
+        from storage.database import get_engine, get_session
+        from storage.repositories.run_repo import RunRepository
+
+        with get_session(get_engine(db_url)) as session:
+            RunRepository(session).fail(run_id, error_message)
+    except Exception as exc:
+        console.print(f"[yellow]警告：无法标记运行失败：{exc}[/yellow]")
+
+
 @app.command()
 def backtest(
     ticker: Optional[str] = typer.Option(
@@ -352,10 +378,14 @@ def backtest(
                     exc.args[0] if exc.args else None
                 )
                 path_show = str(missing) if missing is not None else "（未知路径）"
-                console.print(f"[red]错误：找不到回测文件：{path_show}[/red]")
+                error_message = f"找不到回测文件：{path_show}"
+                console.print(f"[red]错误：{error_message}[/red]")
+                _fail_backtest_run(run_id, db_url, error_message)
                 raise typer.Exit(code=1)
             except ValueError as exc:
-                console.print(f"[red]错误：信号 CSV 格式无效：{exc}[/red]")
+                error_message = f"信号 CSV 格式无效：{exc}"
+                console.print(f"[red]错误：{error_message}[/red]")
+                _fail_backtest_run(run_id, db_url, error_message)
                 raise typer.Exit(code=1)
         else:
             try:
@@ -366,26 +396,17 @@ def backtest(
                     db_url=db_url,
                 )
             except RuntimeError as exc:
-                console.print(f"[red]错误：{exc}[/red]")
+                error_message = str(exc)
+                console.print(f"[red]错误：{error_message}[/red]")
+                _fail_backtest_run(run_id, db_url, error_message)
                 raise typer.Exit(code=1)
 
-    if run_id is not None:
-        try:
-            from storage.database import get_engine, get_session
-            from storage.repositories.run_repo import RunRepository
-
-            with get_session(get_engine(db_url)) as session:
-                RunRepository(session).finish(
-                    run_id,
-                    output_json={
-                        "ticker": metrics.ticker,
-                        "period": metrics.period,
-                        "total_return": metrics.total_return,
-                        "trade_count": metrics.trade_count,
-                    },
-                )
-        except Exception as exc:
-            console.print(f"[yellow]警告：无法更新运行记录：{exc}[/yellow]")
+    run_output = {
+        "ticker": metrics.ticker,
+        "period": metrics.period,
+        "total_return": metrics.total_return,
+        "trade_count": metrics.trade_count,
+    }
 
     table = Table(title="回测结果", show_header=True)
     table.add_column("指标", style="cyan")
@@ -422,9 +443,6 @@ def backtest(
 
     console.print(table)
 
-    if run_id is not None:
-        console.print(f"[cyan]运行 ID：{run_id}[/cyan]")
-
     if out_norm in ("markdown", "json"):
         trade_rows, equity_rows = trade_records_and_equity_from_details(metrics.details)
         report_params = {
@@ -443,11 +461,20 @@ def backtest(
             "prices_file": prices_file,
             "output": out_norm,
         }
-        paths = BacktestReporter(output_dir).write_all(
-            metrics, trade_rows, equity_rows, report_params
-        )
+        try:
+            paths = BacktestReporter(output_dir).write_all(
+                metrics, trade_rows, equity_rows, report_params
+            )
+        except Exception as exc:
+            _fail_backtest_run(run_id, db_url, str(exc))
+            raise
         for label, path in paths.items():
             console.print(f"[green]{label}：[cyan]{path}[/cyan][/green]")
+
+    _finish_backtest_run(run_id, db_url, run_output)
+
+    if run_id is not None:
+        console.print(f"[cyan]运行 ID：{run_id}[/cyan]")
 
 
 @app.command()

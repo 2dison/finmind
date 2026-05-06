@@ -189,6 +189,7 @@ class AnalysisPipeline:
             logger.warning(f"Failed to create market review run record: {exc}")
 
         reviews = []
+        failed_markets: list[str] = []
         try:
             for market in markets:
                 try:
@@ -200,6 +201,7 @@ class AnalysisPipeline:
                             content=review.report_markdown,
                         )
                 except Exception as e:
+                    failed_markets.append(market)
                     logger.error(f"Market review failed for {market}: {e}")
 
             self._save_market_reviews(
@@ -212,8 +214,12 @@ class AnalysisPipeline:
             self._finish_run(
                 run_id=run_id,
                 db_url=db_url,
-                status="success",
-                output_json={"review_count": len(reviews), "markets": [review.market for review in reviews]},
+                status=self._status_from_failure_count(len(failed_markets), total_count=len(markets)),
+                output_json={
+                    "review_count": len(reviews),
+                    "markets": [review.market for review in reviews],
+                    "failed_markets": failed_markets,
+                },
             )
         except Exception as exc:
             self._fail_run(run_id=run_id, db_url=db_url, exc=exc)

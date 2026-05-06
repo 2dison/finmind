@@ -227,3 +227,55 @@ def test_pipeline_market_review_persists_run_context(tmp_path, monkeypatch):
         assert run.status == "success"
         assert review.run_id == run.run_id
 
+
+def test_pipeline_market_review_marks_partial_success(tmp_path, monkeypatch):
+    from pipeline.pipeline import AnalysisPipeline
+
+    db_file = tmp_path / "market_partial_run.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    pipeline = AnalysisPipeline(config={"database_url": db_url, "litellm_model": "gpt-4.1-mini"})
+
+    def generate(market):
+        if market == "HK":
+            raise RuntimeError("HK failed")
+        return __import__("agents.common.states", fromlist=["MarketReviewResult"]).MarketReviewResult(
+            date="2026-05-06",
+            market=market,
+            summary="summary",
+            strategy_suggestion="strategy",
+            report_markdown="# review",
+        )
+
+    monkeypatch.setattr(pipeline, "_generate_market_review", generate)
+
+    reviews = pipeline.run_market_review(["CN", "HK"], notify=False)
+    assert [review.market for review in reviews] == ["CN"]
+
+    engine = get_engine(db_url)
+    with get_session(engine) as session:
+        run = session.query(RunRecord).one()
+        assert run.status == "partial_success"
+        assert run.output_json["review_count"] == 1
+        assert run.output_json["markets"] == ["CN"]
+        assert run.output_json["failed_markets"] == ["HK"]
+
+
+def test_pipeline_market_review_marks_failed_when_all_markets_fail(tmp_path, monkeypatch):
+    from pipeline.pipeline import AnalysisPipeline
+
+    db_file = tmp_path / "market_failed_run.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    pipeline = AnalysisPipeline(config={"database_url": db_url, "litellm_model": "gpt-4.1-mini"})
+    monkeypatch.setattr(pipeline, "_generate_market_review", MagicMock(side_effect=RuntimeError("review failed")))
+
+    reviews = pipeline.run_market_review(["CN", "HK"], notify=False)
+    assert reviews == []
+
+    engine = get_engine(db_url)
+    with get_session(engine) as session:
+        run = session.query(RunRecord).one()
+        assert run.status == "failed"
+        assert run.output_json["review_count"] == 0
+        assert run.output_json["markets"] == []
+        assert run.output_json["failed_markets"] == ["CN", "HK"]
+

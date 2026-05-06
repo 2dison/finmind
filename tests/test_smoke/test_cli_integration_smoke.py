@@ -1,5 +1,6 @@
 from datetime import date
 from pathlib import Path
+from unittest.mock import MagicMock
 
 from typer.testing import CliRunner
 
@@ -176,13 +177,23 @@ def test_cli_backtest_tickers_comma_filters_db_records(tmp_path, monkeypatch):
     assert {r["ticker"] for r in captured_batches[0]} == {"600519", "000858"}
 
 
-def test_cli_backtest_missing_signals_file_friendly_error(tmp_path):
+def test_cli_backtest_missing_signals_file_friendly_error(tmp_path, monkeypatch):
+    db_file = tmp_path / "missing_signals_run.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
     missing = tmp_path / "missing_signals.csv"
     result = runner.invoke(main.app, ["backtest", "--signals-file", str(missing)])
     assert result.exit_code == 1
     assert "找不到回测文件" in result.stdout
     collapsed = result.stdout.replace("\n", "")
     assert str(missing) in collapsed
+
+    engine = get_engine(db_url)
+    with get_session(engine) as session:
+        run = session.query(RunRecord).one()
+        assert run.run_type == "backtest"
+        assert run.status == "failed"
+        assert "找不到回测文件" in run.error_message
 
 
 def test_cli_backtest_missing_prices_file_friendly_error(tmp_path):
@@ -202,7 +213,11 @@ def test_cli_backtest_missing_prices_file_friendly_error(tmp_path):
     assert str(missing_prices) in collapsed
 
 
-def test_cli_backtest_db_runtime_error_friendly_exit(monkeypatch):
+def test_cli_backtest_db_runtime_error_friendly_exit(tmp_path, monkeypatch):
+    db_file = tmp_path / "db_runtime_run.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+
     def broken(self, ticker=None, start_date=None, end_date=None, db_url=None):
         raise RuntimeError("回测读取数据库失败：connection refused")
 
@@ -211,6 +226,13 @@ def test_cli_backtest_db_runtime_error_friendly_exit(monkeypatch):
     assert result.exit_code == 1
     assert "错误" in result.stdout
     assert "回测读取数据库失败" in result.stdout.replace("\n", "")
+
+    engine = get_engine(db_url)
+    with get_session(engine) as session:
+        run = session.query(RunRecord).one()
+        assert run.run_type == "backtest"
+        assert run.status == "failed"
+        assert "回测读取数据库失败" in run.error_message
 
 
 def test_cli_backtest_signals_csv_missing_column_exits(tmp_path):
@@ -262,3 +284,38 @@ def test_cli_backtest_creates_run_record(tmp_path, monkeypatch):
         assert run.run_type == "backtest"
         assert run.status == "success"
         assert run.input_json["ticker"] == "600519"
+
+
+def test_cli_backtest_marks_run_failed_when_report_write_fails(tmp_path, monkeypatch):
+    db_file = tmp_path / "report_failed_run.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+
+    class FakeBacktestEngine:
+        def __init__(self, initial_capital=100000.0, config=None):
+            self.initial_capital = initial_capital
+
+        def run_from_db(self, ticker=None, start_date=None, end_date=None, db_url=None):
+            return BacktestMetrics(
+                "600519",
+                "N/A",
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0,
+                {"final_capital": 100000.0},
+            )
+
+    monkeypatch.setattr("backtest.engine.BacktestEngine", FakeBacktestEngine)
+    monkeypatch.setattr("backtest.reporter.BacktestReporter.write_all", MagicMock(side_effect=OSError("disk full")))
+
+    result = runner.invoke(main.app, ["backtest", "--ticker", "600519", "--output", "markdown"])
+    assert result.exit_code != 0
+
+    engine = get_engine(db_url)
+    with get_session(engine) as session:
+        run = session.query(RunRecord).one()
+        assert run.run_type == "backtest"
+        assert run.status == "failed"
+        assert "disk full" in run.error_message
