@@ -576,6 +576,23 @@ def watchlist(
             raise typer.Exit(1)
 
 
+def _missing_sqlite_database_file(db_url: str) -> str | None:
+    from pathlib import Path
+
+    from sqlalchemy.engine import make_url
+
+    url = make_url(db_url)
+    if url.get_backend_name() != "sqlite":
+        return None
+    if not url.database or url.database == ":memory:":
+        return None
+
+    database_path = Path(url.database)
+    if database_path.exists():
+        return None
+    return str(database_path)
+
+
 @app.command("run-status")
 def run_status(
     run_id: str = typer.Argument(..., help="运行 ID"),
@@ -586,11 +603,16 @@ def run_status(
     config = _get_config()
     db_url = config.get("database_url", os.getenv("DATABASE_URL", "sqlite:///finmind.db"))
 
-    from storage.database import ensure_database, get_engine, get_session
+    missing_db = _missing_sqlite_database_file(db_url)
+    if missing_db is not None:
+        console.print(f"[red]运行数据库不存在：{missing_db}[/red]")
+        raise typer.Exit(code=1)
+
+    from runtime.run_context import sanitize_config
+    from storage.database import get_engine, get_session
     from storage.repositories.run_repo import RunRepository
 
     engine = get_engine(db_url)
-    ensure_database(engine)
     with get_session(engine) as session:
         record = RunRepository(session).get_by_run_id(run_id)
         if record is None:
@@ -611,7 +633,7 @@ def run_status(
 
         details = {
             "input": record.input_json or {},
-            "config": record.config_json or {},
+            "config": sanitize_config(record.config_json or {}),
             "output": record.output_json or {},
             "artifacts": record.artifact_json or {},
         }

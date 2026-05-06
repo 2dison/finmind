@@ -335,7 +335,7 @@ def test_cli_run_status_displays_run_record(tmp_path, monkeypatch):
                 run_type="analysis",
                 status="success",
                 input_json={"tickers": ["600519"]},
-                config_json={"llm_provider": "openai"},
+                config_json={"llm_provider": "openai", "openai_api_key": "sk-secret"},
                 output_json={"result_count": 1},
             )
         )
@@ -345,12 +345,28 @@ def test_cli_run_status_displays_run_record(tmp_path, monkeypatch):
     assert "analysis_20260506_101500_abcd1234" in result.stdout
     assert "success" in result.stdout
     assert "600519" in result.stdout
+    assert "***REDACTED***" in result.stdout
+    assert "sk-secret" not in result.stdout
 
 
 def test_cli_run_status_missing_returns_error(tmp_path, monkeypatch):
     db_file = tmp_path / "status_missing.db"
-    monkeypatch.setattr(main, "_get_config", lambda: {"database_url": f"sqlite:///{db_file.as_posix()}"})
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    monkeypatch.setattr(main, "_get_config", lambda: {"database_url": db_url})
+
+    engine = get_engine(db_url)
+    Base.metadata.create_all(engine)
 
     result = runner.invoke(main.app, ["run-status", "missing"])
     assert result.exit_code == 1
     assert "未找到运行记录" in result.stdout
+
+
+def test_cli_run_status_missing_sqlite_database_does_not_create_file(tmp_path, monkeypatch):
+    db_file = tmp_path / "does_not_exist.db"
+    monkeypatch.setattr(main, "_get_config", lambda: {"database_url": f"sqlite:///{db_file.as_posix()}"})
+
+    result = runner.invoke(main.app, ["run-status", "missing"])
+    assert result.exit_code == 1
+    assert "运行数据库不存在" in result.stdout
+    assert not db_file.exists()
