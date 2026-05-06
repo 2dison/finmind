@@ -9,6 +9,14 @@ def get_engine(db_url: str | None = None):
     return sa_create_engine(url, echo=False)
 
 
+def ensure_database(engine=None) -> None:
+    from storage.models import Base
+
+    if engine is None:
+        engine = get_engine()
+    Base.metadata.create_all(engine)
+
+
 @contextmanager
 def get_session(engine=None) -> Session:
     if engine is None:
