@@ -177,6 +177,21 @@ def test_pipeline_uses_same_run_id_for_multiple_analysis_records(tmp_path):
         assert {analysis.run_id for analysis in analyses} == {run.run_id}
 
 
+def test_pipeline_appends_audit_section_to_reports(tmp_path):
+    from pipeline.pipeline import AnalysisPipeline
+
+    db_file = tmp_path / "audit_report.db"
+    pipeline = AnalysisPipeline(config={"max_workers": 1, "database_url": f"sqlite:///{db_file.as_posix()}", "llm_provider": "openai"})
+    mock_engine = MagicMock()
+    mock_engine.analyze.side_effect = lambda ticker, *args, **kwargs: make_mock_result(ticker)
+    pipeline._engine = mock_engine
+
+    result = pipeline.run(["600519"], notify=False)[0]
+    assert "## 运行审计" in result.report_markdown
+    assert "运行 ID" in result.report_markdown
+    assert "模型供应商" in result.report_markdown
+
+
 def test_pipeline_marks_run_failed_when_notification_raises(tmp_path):
     from pipeline.pipeline import AnalysisPipeline
 

@@ -155,6 +155,9 @@ python main.py backtest --tickers "600519,000858,300750" --start 2024-01-01 --en
 # 回测：CSV 输入 + Markdown 报告
 python main.py backtest --signals-file ./examples/signals.csv --prices-file ./examples/prices.csv --output markdown --output-dir ./results/backtests
 
+# 查询一次分析/回测运行状态
+python main.py run-status analysis_20260506_101500_abcd1234
+
 # 自选股
 python main.py watchlist add 600519 --market CN --tags "白酒,消费"
 python main.py watchlist list
@@ -210,6 +213,8 @@ Notification (multi-channel)
 - 推送：企业微信/飞书/Telegram/Discord/邮件/钉钉/Webhook 对应变量
 - 数据库：`DATABASE_URL`（默认 `sqlite:///finmind.db`）
 - 调度：`SCHEDULE_ENABLED`、`STOCK_LIST`
+
+每次 `analyze`、`market-review` 和 `backtest` 运行都会尽量写入 `run_records`，记录输入参数、脱敏后的模型配置、输出摘要和失败原因。分析报告末尾包含“运行审计”章节，便于排查数据源、模型配置和回测信号来源。
 
 ### Workflow 配置（`.github/workflows/daily_analysis.yml`）
 

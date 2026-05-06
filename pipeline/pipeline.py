@@ -136,6 +136,9 @@ class AnalysisPipeline:
                     except Exception as e:
                         logger.error(f"Pipeline: unexpected error for {ticker}: {e}")
 
+            for result in results:
+                self._append_audit_section(result, run_id)
+
             self._save_results(
                 results,
                 run_id=run_id,
@@ -319,6 +322,26 @@ class AnalysisPipeline:
         except Exception as e:
             logger.warning(f"Failed to save results to database: {e}")
             raise
+
+    def _append_audit_section(self, result: AnalysisResult, run_id: str | None) -> None:
+        provider = self._config.get("llm_provider", "openai")
+        quick_model = self._config.get("quick_model", "")
+        deep_model = self._config.get("deep_model", "")
+        run_text = run_id or "未记录"
+        section = "\n".join(
+            [
+                "",
+                "## 运行审计",
+                "",
+                f"- 运行 ID：`{run_text}`",
+                f"- 模型供应商：`{provider}`",
+                f"- 快速模型：`{quick_model}`",
+                f"- 深度模型：`{deep_model}`",
+                "- 数据来源：由数据工具按市场选择，并在数据源失败时记录降级原因。",
+                "",
+            ]
+        )
+        result.report_markdown = result.report_markdown.rstrip() + "\n" + section
 
     def _count_failed_results(self, results: list[AnalysisResult], total_count: int) -> int:
         missing_count = max(total_count - len(results), 0)
