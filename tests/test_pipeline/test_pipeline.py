@@ -2,7 +2,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 from agents.common.states import AnalysisResult, AnalystSignal, FinalDecision
 from storage.database import get_engine, get_session
-from storage.models import AnalysisRecord, Base, MarketReview, RunRecord
+from storage.models import AnalysisRecord, MarketReview, RunRecord
 
 
 def make_mock_result(ticker, action="BUY"):
