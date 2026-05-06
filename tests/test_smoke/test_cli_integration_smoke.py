@@ -213,6 +213,32 @@ def test_cli_backtest_missing_prices_file_friendly_error(tmp_path):
     assert str(missing_prices) in collapsed
 
 
+def test_cli_backtest_csv_runtime_error_marks_run_failed(tmp_path, monkeypatch):
+    db_file = tmp_path / "csv_runtime_failed_run.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    signals = tmp_path / "signals.csv"
+    signals.write_text(
+        "ticker,trade_date,action,position_size\n600519,2024-01-02,BUY,0.1\n",
+        encoding="utf-8",
+    )
+
+    def broken(self, signals_file, prices_file=None, config=None):
+        raise RuntimeError("No data source succeeded")
+
+    monkeypatch.setattr(BacktestEngine, "run_from_csv", broken)
+    result = runner.invoke(main.app, ["backtest", "--signals-file", str(signals)])
+    assert result.exit_code == 1
+    assert "No data source succeeded" in result.stdout
+
+    engine = get_engine(db_url)
+    with get_session(engine) as session:
+        run = session.query(RunRecord).one()
+        assert run.run_type == "backtest"
+        assert run.status == "failed"
+        assert "No data source succeeded" in run.error_message
+
+
 def test_cli_backtest_db_runtime_error_friendly_exit(tmp_path, monkeypatch):
     db_file = tmp_path / "db_runtime_run.db"
     db_url = f"sqlite:///{db_file.as_posix()}"

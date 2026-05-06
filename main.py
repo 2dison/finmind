@@ -364,117 +364,121 @@ def backtest(
     except Exception as exc:
         console.print(f"[yellow]警告：无法创建运行记录：{exc}[/yellow]")
 
-    engine = BacktestEngine(initial_capital=capital, config=bt_config)
-    with console.status("[bold green]回测计算中..."):
-        if signals_file:
-            try:
-                metrics = engine.run_from_csv(
-                    signals_file=signals_file,
-                    prices_file=prices_file,
-                    config=bt_config,
-                )
-            except FileNotFoundError as exc:
-                missing = getattr(exc, "filename", None) or (
-                    exc.args[0] if exc.args else None
-                )
-                path_show = str(missing) if missing is not None else "（未知路径）"
-                error_message = f"找不到回测文件：{path_show}"
-                console.print(f"[red]错误：{error_message}[/red]")
-                _fail_backtest_run(run_id, db_url, error_message)
-                raise typer.Exit(code=1)
-            except ValueError as exc:
-                error_message = f"信号 CSV 格式无效：{exc}"
-                console.print(f"[red]错误：{error_message}[/red]")
-                _fail_backtest_run(run_id, db_url, error_message)
-                raise typer.Exit(code=1)
-        else:
-            try:
-                metrics = engine.run_from_db(
-                    ticker=selected_ticker,
-                    start_date=start,
-                    end_date=end,
-                    db_url=db_url,
-                )
-            except RuntimeError as exc:
-                error_message = str(exc)
-                console.print(f"[red]错误：{error_message}[/red]")
-                _fail_backtest_run(run_id, db_url, error_message)
-                raise typer.Exit(code=1)
+    try:
+        engine = BacktestEngine(initial_capital=capital, config=bt_config)
+        with console.status("[bold green]回测计算中..."):
+            if signals_file:
+                try:
+                    metrics = engine.run_from_csv(
+                        signals_file=signals_file,
+                        prices_file=prices_file,
+                        config=bt_config,
+                    )
+                except FileNotFoundError as exc:
+                    missing = getattr(exc, "filename", None) or (
+                        exc.args[0] if exc.args else None
+                    )
+                    path_show = str(missing) if missing is not None else "（未知路径）"
+                    error_message = f"找不到回测文件：{path_show}"
+                    console.print(f"[red]错误：{error_message}[/red]")
+                    _fail_backtest_run(run_id, db_url, error_message)
+                    raise typer.Exit(code=1)
+                except ValueError as exc:
+                    error_message = f"信号 CSV 格式无效：{exc}"
+                    console.print(f"[red]错误：{error_message}[/red]")
+                    _fail_backtest_run(run_id, db_url, error_message)
+                    raise typer.Exit(code=1)
+            else:
+                try:
+                    metrics = engine.run_from_db(
+                        ticker=selected_ticker,
+                        start_date=start,
+                        end_date=end,
+                        db_url=db_url,
+                    )
+                except RuntimeError as exc:
+                    error_message = str(exc)
+                    console.print(f"[red]错误：{error_message}[/red]")
+                    _fail_backtest_run(run_id, db_url, error_message)
+                    raise typer.Exit(code=1)
 
-    run_output = {
-        "ticker": metrics.ticker,
-        "period": metrics.period,
-        "total_return": metrics.total_return,
-        "trade_count": metrics.trade_count,
-    }
-
-    table = Table(title="回测结果", show_header=True)
-    table.add_column("指标", style="cyan")
-    table.add_column("数值", justify="right")
-
-    rows = [
-        ("股票/组合", metrics.ticker),
-        ("回测区间", metrics.period),
-        ("总收益率", f"{metrics.total_return:+.2%}"),
-        ("最大回撤", f"{metrics.max_drawdown:.2%}"),
-        ("夏普比率", f"{metrics.sharpe_ratio:.2f}"),
-        ("胜率", f"{metrics.win_rate:.2%}"),
-        ("交易次数", str(metrics.trade_count)),
-    ]
-    for name, value in rows:
-        table.add_row(name, value)
-
-    detail_labels = {
-        "initial_capital": "初始资金",
-        "final_capital": "最终资金",
-        "annual_return": "年化收益率",
-        "annual_return_unreliable": "年化收益（区间过短，仅供参考）",
-        "skipped_signals": "跳过信号数",
-        "missing_price_signals": "缺少价格信号数",
-    }
-    skip_detail_keys = frozenset({"trades", "equity_curve"})
-    if metrics.details:
-        for key in sorted(metrics.details.keys()):
-            if key in skip_detail_keys:
-                continue
-            label = detail_labels.get(key, key)
-            val = metrics.details[key]
-            table.add_row(label, _format_detail_value(key, val))
-
-    console.print(table)
-
-    if out_norm in ("markdown", "json"):
-        trade_rows, equity_rows = trade_records_and_equity_from_details(metrics.details)
-        report_params = {
-            "ticker": ticker,
-            "tickers": tickers,
-            "start": start,
-            "end": end,
-            "capital": capital,
-            "hold_days": hold_days,
-            "exit_rule": exit_rule,
-            "take_profit": take_profit,
-            "stop_loss": stop_loss,
-            "fee_rate": fee_rate,
-            "slippage_rate": slippage_rate,
-            "signals_file": signals_file,
-            "prices_file": prices_file,
-            "output": out_norm,
+        run_output = {
+            "ticker": metrics.ticker,
+            "period": metrics.period,
+            "total_return": metrics.total_return,
+            "trade_count": metrics.trade_count,
         }
-        try:
+
+        table = Table(title="回测结果", show_header=True)
+        table.add_column("指标", style="cyan")
+        table.add_column("数值", justify="right")
+
+        rows = [
+            ("股票/组合", metrics.ticker),
+            ("回测区间", metrics.period),
+            ("总收益率", f"{metrics.total_return:+.2%}"),
+            ("最大回撤", f"{metrics.max_drawdown:.2%}"),
+            ("夏普比率", f"{metrics.sharpe_ratio:.2f}"),
+            ("胜率", f"{metrics.win_rate:.2%}"),
+            ("交易次数", str(metrics.trade_count)),
+        ]
+        for name, value in rows:
+            table.add_row(name, value)
+
+        detail_labels = {
+            "initial_capital": "初始资金",
+            "final_capital": "最终资金",
+            "annual_return": "年化收益率",
+            "annual_return_unreliable": "年化收益（区间过短，仅供参考）",
+            "skipped_signals": "跳过信号数",
+            "missing_price_signals": "缺少价格信号数",
+        }
+        skip_detail_keys = frozenset({"trades", "equity_curve"})
+        if metrics.details:
+            for key in sorted(metrics.details.keys()):
+                if key in skip_detail_keys:
+                    continue
+                label = detail_labels.get(key, key)
+                val = metrics.details[key]
+                table.add_row(label, _format_detail_value(key, val))
+
+        console.print(table)
+
+        if out_norm in ("markdown", "json"):
+            trade_rows, equity_rows = trade_records_and_equity_from_details(metrics.details)
+            report_params = {
+                "ticker": ticker,
+                "tickers": tickers,
+                "start": start,
+                "end": end,
+                "capital": capital,
+                "hold_days": hold_days,
+                "exit_rule": exit_rule,
+                "take_profit": take_profit,
+                "stop_loss": stop_loss,
+                "fee_rate": fee_rate,
+                "slippage_rate": slippage_rate,
+                "signals_file": signals_file,
+                "prices_file": prices_file,
+                "output": out_norm,
+            }
             paths = BacktestReporter(output_dir).write_all(
                 metrics, trade_rows, equity_rows, report_params
             )
-        except Exception as exc:
-            _fail_backtest_run(run_id, db_url, str(exc))
-            raise
-        for label, path in paths.items():
-            console.print(f"[green]{label}：[cyan]{path}[/cyan][/green]")
+            for label, path in paths.items():
+                console.print(f"[green]{label}：[cyan]{path}[/cyan][/green]")
 
-    _finish_backtest_run(run_id, db_url, run_output)
+        _finish_backtest_run(run_id, db_url, run_output)
 
-    if run_id is not None:
-        console.print(f"[cyan]运行 ID：{run_id}[/cyan]")
+        if run_id is not None:
+            console.print(f"[cyan]运行 ID：{run_id}[/cyan]")
+    except typer.Exit:
+        raise
+    except Exception as exc:
+        error_message = str(exc) or exc.__class__.__name__
+        console.print(f"[red]错误：{error_message}[/red]")
+        _fail_backtest_run(run_id, db_url, error_message)
+        raise typer.Exit(code=1) from exc
 
 
 @app.command()

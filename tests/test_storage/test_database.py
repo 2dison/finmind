@@ -3,9 +3,9 @@ from pathlib import Path
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
-from storage.database import get_engine, get_session
+from storage.database import ensure_database, get_engine, get_session
 
 
 def _load_migration_module(filename):
@@ -28,8 +28,6 @@ def test_get_session_returns_session():
         assert session is not None
 
 def test_ensure_database_creates_run_observability_tables():
-    from storage.database import ensure_database, get_engine
-
     engine = get_engine("sqlite:///:memory:")
     ensure_database(engine)
     inspector = inspect(engine)
@@ -38,6 +36,62 @@ def test_ensure_database_creates_run_observability_tables():
     analysis_columns = {col["name"] for col in inspector.get_columns("analysis_records")}
     assert "run_id" in analysis_columns
     assert "model_config_json" in analysis_columns
+
+
+def test_ensure_database_upgrades_legacy_audit_tables():
+    engine = get_engine("sqlite:///:memory:")
+    with engine.begin() as connection:
+        connection.execute(text("""
+            CREATE TABLE analysis_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticker VARCHAR(20) NOT NULL,
+                trade_date DATE NOT NULL,
+                mode VARCHAR(20) NOT NULL,
+                signals_json JSON,
+                decision_json JSON,
+                report_md TEXT,
+                created_at DATETIME
+            )
+        """))
+        connection.execute(text("""
+            CREATE TABLE market_reviews (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                review_date DATE NOT NULL,
+                market VARCHAR(10) NOT NULL,
+                review_md TEXT,
+                created_at DATETIME
+            )
+        """))
+        connection.execute(text("""
+            CREATE TABLE backtest_results (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticker VARCHAR(20) NOT NULL,
+                strategy VARCHAR(50) NOT NULL,
+                period VARCHAR(50),
+                total_return FLOAT,
+                max_drawdown FLOAT,
+                sharpe_ratio FLOAT,
+                win_rate FLOAT,
+                trade_count INTEGER,
+                metrics_json JSON,
+                created_at DATETIME
+            )
+        """))
+
+    ensure_database(engine)
+    inspector = inspect(engine)
+    expected_columns = {
+        "run_id",
+        "input_snapshot_json",
+        "model_config_json",
+        "data_sources_json",
+    }
+
+    for table in ("analysis_records", "market_reviews", "backtest_results"):
+        columns = {column["name"] for column in inspector.get_columns(table)}
+        assert expected_columns.issubset(columns)
+        indexes = {index["name"] for index in inspector.get_indexes(table)}
+        assert f"ix_{table}_run_id" in indexes
 
 
 def test_run_observability_migration_uses_unique_run_id_index():
