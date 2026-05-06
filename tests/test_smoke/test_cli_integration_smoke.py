@@ -319,3 +319,38 @@ def test_cli_backtest_marks_run_failed_when_report_write_fails(tmp_path, monkeyp
         assert run.run_type == "backtest"
         assert run.status == "failed"
         assert "disk full" in run.error_message
+
+
+def test_cli_run_status_displays_run_record(tmp_path, monkeypatch):
+    db_file = tmp_path / "status.db"
+    db_url = f"sqlite:///{db_file.as_posix()}"
+    monkeypatch.setattr(main, "_get_config", lambda: {"database_url": db_url})
+
+    engine = get_engine(db_url)
+    Base.metadata.create_all(engine)
+    with get_session(engine) as session:
+        session.add(
+            RunRecord(
+                run_id="analysis_20260506_101500_abcd1234",
+                run_type="analysis",
+                status="success",
+                input_json={"tickers": ["600519"]},
+                config_json={"llm_provider": "openai"},
+                output_json={"result_count": 1},
+            )
+        )
+
+    result = runner.invoke(main.app, ["run-status", "analysis_20260506_101500_abcd1234"])
+    assert result.exit_code == 0
+    assert "analysis_20260506_101500_abcd1234" in result.stdout
+    assert "success" in result.stdout
+    assert "600519" in result.stdout
+
+
+def test_cli_run_status_missing_returns_error(tmp_path, monkeypatch):
+    db_file = tmp_path / "status_missing.db"
+    monkeypatch.setattr(main, "_get_config", lambda: {"database_url": f"sqlite:///{db_file.as_posix()}"})
+
+    result = runner.invoke(main.app, ["run-status", "missing"])
+    assert result.exit_code == 1
+    assert "未找到运行记录" in result.stdout

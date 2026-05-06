@@ -576,6 +576,48 @@ def watchlist(
             raise typer.Exit(1)
 
 
+@app.command("run-status")
+def run_status(
+    run_id: str = typer.Argument(..., help="运行 ID"),
+):
+    """查询运行记录状态"""
+    import json
+
+    config = _get_config()
+    db_url = config.get("database_url", os.getenv("DATABASE_URL", "sqlite:///finmind.db"))
+
+    from storage.database import ensure_database, get_engine, get_session
+    from storage.repositories.run_repo import RunRepository
+
+    engine = get_engine(db_url)
+    ensure_database(engine)
+    with get_session(engine) as session:
+        record = RunRepository(session).get_by_run_id(run_id)
+        if record is None:
+            console.print(f"[red]未找到运行记录：{run_id}[/red]")
+            raise typer.Exit(code=1)
+
+        table = Table(title="运行记录", show_header=True)
+        table.add_column("字段", style="cyan")
+        table.add_column("值")
+        table.add_row("run_id", record.run_id)
+        table.add_row("类型", record.run_type)
+        table.add_row("状态", record.status)
+        table.add_row("开始时间", str(record.started_at or ""))
+        table.add_row("结束时间", str(record.finished_at or ""))
+        if record.error_message:
+            table.add_row("错误", record.error_message)
+        console.print(table)
+
+        details = {
+            "input": record.input_json or {},
+            "config": record.config_json or {},
+            "output": record.output_json or {},
+            "artifacts": record.artifact_json or {},
+        }
+        console.print(Markdown("```json\n" + json.dumps(details, ensure_ascii=False, indent=2, default=str) + "\n```"))
+
+
 def main():
     app()
 
