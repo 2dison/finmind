@@ -1,3 +1,5 @@
+import pytest
+
 from storage.database import get_engine, get_session
 from storage.models import Base
 from storage.repositories.run_repo import RunRepository
@@ -22,12 +24,14 @@ def test_sanitize_config_redacts_secret_values():
         {
             "llm_provider": "openai",
             "openai_api_key": "sk-secret",
+            "database_url": "postgresql://user:pass@host/db",
             "nested": {"smtp_password": "pw", "quick_model": "gpt-4.1-mini"},
             "list_value": [{"telegram_bot_token": "token"}],
         }
     )
     assert sanitized["llm_provider"] == "openai"
     assert sanitized["openai_api_key"] == "***REDACTED***"
+    assert sanitized["database_url"] == "***REDACTED***"
     assert sanitized["nested"]["smtp_password"] == "***REDACTED***"
     assert sanitized["nested"]["quick_model"] == "gpt-4.1-mini"
     assert sanitized["list_value"][0]["telegram_bot_token"] == "***REDACTED***"
@@ -77,3 +81,45 @@ def test_run_context_marks_failure():
         row = repo.get_by_run_id("market_review_20260506_101501_deadbeef")
         assert row.status == "failed"
         assert row.error_message == "llm failed"
+
+
+def test_run_context_rejects_updates_after_terminal_state():
+    from runtime.run_context import RunContext
+
+    engine = get_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with get_session(engine) as session:
+        repo = RunRepository(session)
+
+        failed_ctx = RunContext(
+            repo=repo,
+            run_type="analysis",
+            input_json={},
+            config_json={},
+            run_id="analysis_20260506_101502_failed001",
+        )
+        failed_ctx.start()
+        failed_ctx.fail(RuntimeError("first failure"))
+        with pytest.raises(RuntimeError, match="already finalized"):
+            failed_ctx.finish(output_json={"result_count": 1})
+        failed_row = repo.get_by_run_id("analysis_20260506_101502_failed001")
+        assert failed_row.status == "failed"
+        assert failed_row.error_message == "first failure"
+
+        finished_ctx = RunContext(
+            repo=repo,
+            run_type="analysis",
+            input_json={},
+            config_json={},
+            run_id="analysis_20260506_101503_success001",
+        )
+        finished_ctx.start()
+        finished_ctx.finish(output_json={"result_count": 1})
+        with pytest.raises(RuntimeError, match="already finalized"):
+            finished_ctx.fail(RuntimeError("late failure"))
+        with pytest.raises(RuntimeError, match="already finalized"):
+            finished_ctx.finish(output_json={"result_count": 2})
+        finished_row = repo.get_by_run_id("analysis_20260506_101503_success001")
+        assert finished_row.status == "success"
+        assert finished_row.error_message is None
+        assert finished_row.output_json["result_count"] == 1
