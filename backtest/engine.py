@@ -86,20 +86,28 @@ class BacktestEngine:
 
         run_config = self._build_config(config)
         signals = SignalLoader().load_from_csv(signals_path)
+        data_sources: dict = {}
         if prices_file is None:
             if not signals:
-                return self._run(signals, {}, run_config)
+                metrics = self._run(signals, {}, run_config)
+                metrics.details["data_sources"] = {"prices": {}}
+                return metrics
             dates = [date.fromisoformat(signal.trade_date) for signal in signals]
             tickers = sorted({signal.ticker for signal in signals})
             start_date = min(dates).isoformat()
             end_date = self._fetch_window_end_date(max(dates), run_config.hold_days)
-            prices = PriceLoader().load_from_fetchers(tickers, start_date, end_date)
+            loader = PriceLoader()
+            prices = loader.load_from_fetchers(tickers, start_date, end_date)
+            data_sources = {"prices": getattr(loader, "last_audit", {})}
         else:
             prices_path = Path(prices_file)
             if not prices_path.exists():
                 raise FileNotFoundError(prices_path)
             prices = PriceLoader().load_from_csv(prices_path)
-        return self._run(signals, prices, run_config)
+            data_sources = {"prices": {"source": "csv", "path": str(prices_path)}}
+        metrics = self._run(signals, prices, run_config)
+        metrics.details["data_sources"] = data_sources
+        return metrics
 
     def _run(
         self,

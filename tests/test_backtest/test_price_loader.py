@@ -174,13 +174,48 @@ def test_load_from_fetchers_uses_custom_manager_without_overwriting_it():
             )
 
     manager = FakeManager()
-    prices = PriceLoader(manager=manager).load_from_fetchers(
+    loader = PriceLoader(manager=manager)
+    prices = loader.load_from_fetchers(
         ["000001"], "2024-01-01", "2024-01-31"
     )
 
     assert manager.calls == [("000001", "2024-01-01", "2024-01-31")]
     assert list(prices) == ["000001"]
     assert prices["000001"][0].close == 10.0
+    assert loader.last_audit["000001"] == {
+        "source": "fake",
+        "attempts": [{"source": "fake", "status": "success", "rows": 1}],
+    }
+
+
+def test_load_from_fetchers_records_fallback_audit_attempts():
+    class FakeManager:
+        def fetch_stock_data(self, ticker: str, start_date: str, end_date: str):
+            data = pd.DataFrame(
+                [
+                    {"date": "2024-01-02", "close": 10},
+                ]
+            )
+            return FetchResult(
+                data=data,
+                source="akshare",
+                attempts=[
+                    SourceAttempt("efinance", "failed", error="network timeout"),
+                    SourceAttempt("akshare", "success", rows=len(data)),
+                ],
+            )
+
+    loader = PriceLoader(manager=FakeManager())
+    prices = loader.load_from_fetchers(["000001"], "2024-01-01", "2024-01-31")
+
+    assert prices["000001"][0].close == 10.0
+    assert loader.last_audit["000001"] == {
+        "source": "akshare",
+        "attempts": [
+            {"source": "efinance", "status": "failed", "error": "network timeout"},
+            {"source": "akshare", "status": "success", "rows": 1},
+        ],
+    }
 
 
 def test_load_from_fetchers_supports_legacy_custom_manager():
@@ -201,10 +236,15 @@ def test_load_from_fetchers_supports_legacy_custom_manager():
             return FakeFetcher()
 
     manager = LegacyManager()
-    prices = PriceLoader(manager=manager).load_from_fetchers(
+    loader = PriceLoader(manager=manager)
+    prices = loader.load_from_fetchers(
         ["000001"], "2024-01-01", "2024-01-31"
     )
 
     assert manager.calls == ["000001"]
     assert list(prices) == ["000001"]
     assert prices["000001"][0].close == 10.0
+    assert loader.last_audit["000001"] == {
+        "source": "FakeFetcher",
+        "attempts": [{"source": "FakeFetcher", "status": "success", "rows": 1}],
+    }

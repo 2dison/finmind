@@ -8,6 +8,10 @@ from agents.engine import AnalysisEngine
 from notification.dispatcher import NotificationDispatcher
 from runtime.run_context import RunContext, sanitize_config
 
+TOOL_DATA_SOURCES_AUDIT = {
+    "analysis_tools": "runtime tool calls include audit payloads when get_stock_data is used"
+}
+
 
 def _build_dispatcher() -> NotificationDispatcher:
     """根据环境变量构建推送 Dispatcher"""
@@ -197,6 +201,7 @@ class AnalysisPipeline:
             for market in markets:
                 try:
                     review = self._generate_market_review(market)
+                    self._append_market_review_audit_section(review, run_id)
                     reviews.append(review)
                     if notify:
                         self.dispatcher.dispatch(
@@ -255,7 +260,7 @@ class AnalysisPipeline:
                             review_md=review.report_markdown,
                             input_snapshot_json=input_snapshot_json,
                             model_config_json=sanitize_config(model_config_json or {}),
-                            data_sources_json={},
+                            data_sources_json=TOOL_DATA_SOURCES_AUDIT,
                         )
                     )
         except Exception as e:
@@ -317,7 +322,7 @@ class AnalysisPipeline:
                         run_id=run_id,
                         input_snapshot_json=input_snapshot_json,
                         model_config_json=sanitize_config(model_config_json or {}),
-                        data_sources_json={},
+                        data_sources_json=TOOL_DATA_SOURCES_AUDIT,
                     )
         except Exception as e:
             logger.warning(f"Failed to save results to database: {e}")
@@ -347,6 +352,27 @@ class AnalysisPipeline:
         if audit_start >= 0:
             report_markdown = report_markdown[:audit_start]
         result.report_markdown = report_markdown.rstrip() + "\n" + section
+
+    def _append_market_review_audit_section(
+        self, review: MarketReviewResult, run_id: str | None
+    ) -> None:
+        audit_heading = "## 运行审计"
+        run_text = run_id or "未记录"
+        section = "\n".join(
+            [
+                "",
+                audit_heading,
+                "",
+                f"- 运行 ID：`{run_text}`",
+                "- 数据来源：由数据工具按市场选择，并在数据源失败时记录降级原因。",
+                "",
+            ]
+        )
+        report_markdown = review.report_markdown
+        audit_start = report_markdown.find(audit_heading)
+        if audit_start >= 0:
+            report_markdown = report_markdown[:audit_start]
+        review.report_markdown = report_markdown.rstrip() + "\n" + section
 
     def _count_failed_results(self, results: list[AnalysisResult], total_count: int) -> int:
         missing_count = max(total_count - len(results), 0)

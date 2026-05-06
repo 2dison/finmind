@@ -84,6 +84,9 @@ def test_pipeline_persists_successful_run_context(tmp_path, monkeypatch):
         assert run.output_json["result_count"] == 1
         assert analysis.run_id == run.run_id
         assert analysis.model_config_json["quick_model"] == "gpt-4.1-mini"
+        assert analysis.data_sources_json == {
+            "analysis_tools": "runtime tool calls include audit payloads when get_stock_data is used"
+        }
 
 
 def test_pipeline_marks_partial_success_when_some_tickers_fail(tmp_path):
@@ -296,6 +299,11 @@ def test_pipeline_market_review_persists_run_context(tmp_path, monkeypatch):
         assert run.run_type == "market_review"
         assert run.status == "success"
         assert review.run_id == run.run_id
+        assert "## 运行审计" in review.review_md
+        assert "数据来源" in review.review_md
+        assert review.data_sources_json == {
+            "analysis_tools": "runtime tool calls include audit payloads when get_stock_data is used"
+        }
 
 
 def test_pipeline_market_review_marks_partial_success(tmp_path, monkeypatch):

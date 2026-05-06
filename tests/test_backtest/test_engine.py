@@ -161,6 +161,14 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
     calls = []
 
     class FakePriceLoader:
+        def __init__(self):
+            self.last_audit = {
+                "600519": {
+                    "source": "fake",
+                    "attempts": [{"source": "fake", "status": "success", "rows": 2}],
+                }
+            }
+
         def load_from_fetchers(self, tickers, start_date, end_date):
             calls.append((tickers, start_date, end_date))
             all_prices = [
@@ -186,6 +194,41 @@ def test_backtest_engine_run_from_csv_loads_missing_prices_from_fetchers(
     assert metrics.period == "2024-01-05 ~ 2024-01-20"
     assert metrics.details["initial_capital"] == 10000.0
     assert metrics.details["final_capital"] == 10100.0
+    assert metrics.details["data_sources"] == {
+        "prices": {
+            "600519": {
+                "source": "fake",
+                "attempts": [{"source": "fake", "status": "success", "rows": 2}],
+            }
+        }
+    }
+
+
+def test_backtest_engine_run_from_csv_records_prices_file_source(tmp_path):
+    signals_file = tmp_path / "signals.csv"
+    prices_file = tmp_path / "prices.csv"
+    signals_file.write_text(
+        "ticker,trade_date,action,position_size\n"
+        "600519,2024-01-02,BUY,0.1\n",
+        encoding="utf-8",
+    )
+    prices_file.write_text(
+        "ticker,date,close\n"
+        "600519,2024-01-02,100\n"
+        "600519,2024-01-03,110\n",
+        encoding="utf-8",
+    )
+
+    metrics = BacktestEngine(initial_capital=10000.0).run_from_csv(
+        signals_file=signals_file,
+        prices_file=prices_file,
+        config=BacktestConfig(hold_days=2),
+    )
+
+    assert metrics.total_return == 0.01
+    assert metrics.details["data_sources"] == {
+        "prices": {"source": "csv", "path": str(prices_file)}
+    }
 
 
 def _seed_analysis_rows(tmp_path, rows: list[tuple[str, date]]) -> str:

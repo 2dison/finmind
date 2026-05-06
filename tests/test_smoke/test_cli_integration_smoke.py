@@ -297,7 +297,19 @@ def test_cli_backtest_creates_run_record(tmp_path, monkeypatch):
                 0.0,
                 0.0,
                 0,
-                {"final_capital": 100000.0},
+                {
+                    "final_capital": 100000.0,
+                    "data_sources": {
+                        "prices": {
+                            "600519": {
+                                "source": "fake",
+                                "attempts": [
+                                    {"source": "fake", "status": "success", "rows": 2}
+                                ],
+                            }
+                        }
+                    },
+                },
             )
 
     monkeypatch.setattr("backtest.engine.BacktestEngine", FakeBacktestEngine)
@@ -318,6 +330,14 @@ def test_cli_backtest_creates_run_record(tmp_path, monkeypatch):
         assert result.win_rate == 0.0
         assert result.trade_count == 0
         assert result.input_snapshot_json["ticker"] == "600519"
+        assert result.data_sources_json == {
+            "prices": {
+                "600519": {
+                    "source": "fake",
+                    "attempts": [{"source": "fake", "status": "success", "rows": 2}],
+                }
+            }
+        }
 
 
 def test_cli_backtest_marks_run_failed_when_report_write_fails(tmp_path, monkeypatch):

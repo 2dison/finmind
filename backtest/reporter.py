@@ -76,6 +76,8 @@ class BacktestReporter:
         annual_unreliable = details.get("annual_return_unreliable") is True
         annual_suffix = "（区间过短，仅供参考）" if annual_unreliable else ""
         run_id = params.get("run_id") or "未记录"
+        data_sources = params.get("data_sources") or details.get("data_sources") or {}
+        data_sources_text = json.dumps(data_sources, ensure_ascii=False, default=str)
         return "\n".join(
             [
                 "# 回测报告",
@@ -83,6 +85,7 @@ class BacktestReporter:
                 "## 运行审计",
                 "",
                 f"- 运行 ID：`{run_id}`",
+                f"- 数据来源审计：`{data_sources_text}`",
                 "",
                 "## 回测摘要",
                 "",

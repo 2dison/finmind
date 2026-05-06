@@ -53,6 +53,7 @@ class PriceLoader:
             manager = DataFetcherManager()
             _register_default_fetchers(manager)
         self._manager = manager
+        self.last_audit: dict[str, dict] = {}
 
     def load_from_csv(self, path: str | Path) -> dict[str, list[PriceBar]]:
         df = pd.read_csv(path, dtype={"ticker": "string"})
@@ -65,13 +66,26 @@ class PriceLoader:
         self, tickers: list[str], start_date: str, end_date: str
     ) -> dict[str, list[PriceBar]]:
         result: dict[str, list[PriceBar]] = {}
+        self.last_audit = {}
         for ticker in tickers:
             if hasattr(self._manager, "fetch_stock_data"):
                 fetch_result = self._manager.fetch_stock_data(ticker, start_date, end_date)
                 df = fetch_result.data
+                self.last_audit[ticker] = dict(fetch_result.audit)
             else:
                 fetcher = self._manager.get_fetcher(ticker)
                 df = fetcher.get_stock_data(ticker, start_date, end_date)
+                source = fetcher.__class__.__name__ or "legacy_manager"
+                self.last_audit[ticker] = {
+                    "source": source,
+                    "attempts": [
+                        {
+                            "source": source,
+                            "status": "success",
+                            "rows": len(df),
+                        }
+                    ],
+                }
             if df.empty:
                 result[ticker] = []
                 continue

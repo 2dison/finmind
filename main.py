@@ -440,6 +440,7 @@ def backtest(
             "total_return": metrics.total_return,
             "trade_count": metrics.trade_count,
         }
+        data_sources = metrics.details.get("data_sources", {}) if metrics.details else {}
 
         table = Table(title="回测结果", show_header=True)
         table.add_column("指标", style="cyan")
@@ -494,6 +495,7 @@ def backtest(
                 "prices_file": prices_file,
                 "output": out_norm,
                 "run_id": run_id,
+                "data_sources": data_sources,
             }
             paths = BacktestReporter(output_dir).write_all(
                 metrics, trade_rows, equity_rows, report_params
@@ -511,7 +513,7 @@ def backtest(
             run_id=run_id,
             input_snapshot_json=run_input,
             model_config_json=sanitized_config,
-            data_sources_json={},
+            data_sources_json=data_sources,
         )
         _finish_backtest_run(run_id, db_url, run_output)
 
