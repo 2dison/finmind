@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 import pandas as pd
 from loguru import logger
 
-from data.health import FetchResult, SourceAttempt
+from data.health import FetchResult, SourceAttempt, format_error
 
 REQUIRED_OHLCV_COLUMNS = ["date", "open", "high", "low", "close", "volume"]
 
@@ -94,15 +94,25 @@ class DataFetcherManager:
         market: str = "auto",
     ) -> FetchResult:
         attempts: list[SourceAttempt] = []
+        last_empty: tuple[str, pd.DataFrame] | None = None
         for vendor, fetcher in self.get_fetcher_candidates(ticker, market):
             try:
                 df = fetcher.get_stock_data(ticker, start_date, end_date)
                 rows = len(df)
+                if df.empty:
+                    attempts.append(SourceAttempt(source=vendor, status="empty", rows=rows))
+                    last_empty = (vendor, df)
+                    continue
                 attempts.append(SourceAttempt(source=vendor, status="success", rows=rows))
                 return FetchResult(data=df, source=vendor, attempts=attempts)
             except Exception as exc:
-                attempts.append(SourceAttempt(source=vendor, status="failed", error=str(exc)))
-                logger.warning(f"{vendor} fetch failed for {ticker}: {exc}")
+                error = format_error(exc)
+                attempts.append(SourceAttempt(source=vendor, status="failed", error=error))
+                logger.warning(f"{vendor} fetch failed for {ticker}: {error}")
+
+        if last_empty is not None:
+            vendor, df = last_empty
+            return FetchResult(data=df, source=vendor, attempts=attempts)
 
         raise RuntimeError(
             f"No data source succeeded for {ticker}: "

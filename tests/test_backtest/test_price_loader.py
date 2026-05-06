@@ -181,3 +181,30 @@ def test_load_from_fetchers_uses_custom_manager_without_overwriting_it():
     assert manager.calls == [("000001", "2024-01-01", "2024-01-31")]
     assert list(prices) == ["000001"]
     assert prices["000001"][0].close == 10.0
+
+
+def test_load_from_fetchers_supports_legacy_custom_manager():
+    class FakeFetcher:
+        def get_stock_data(self, ticker: str, start_date: str, end_date: str):
+            return pd.DataFrame(
+                [
+                    {"date": "2024-01-02", "close": 10},
+                ]
+            )
+
+    class LegacyManager:
+        def __init__(self):
+            self.calls = []
+
+        def get_fetcher(self, ticker: str):
+            self.calls.append(ticker)
+            return FakeFetcher()
+
+    manager = LegacyManager()
+    prices = PriceLoader(manager=manager).load_from_fetchers(
+        ["000001"], "2024-01-01", "2024-01-31"
+    )
+
+    assert manager.calls == ["000001"]
+    assert list(prices) == ["000001"]
+    assert prices["000001"][0].close == 10.0

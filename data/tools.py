@@ -1,6 +1,7 @@
 import json
 from langchain_core.tools import tool
 from data.base import DataFetcherManager
+from data.health import format_error
 
 _manager = DataFetcherManager()
 
@@ -42,7 +43,7 @@ def get_stock_data(ticker: str, start_date: str, end_date: str) -> str:
         }
         return json.dumps(payload, ensure_ascii=False, default=str)
     except Exception as e:
-        return json.dumps({"error": str(e), "data": []})
+        return json.dumps({"error": format_error(e), "data": []})
 
 
 @tool
@@ -53,7 +54,7 @@ def get_fundamentals(ticker: str) -> str:
         data = fetcher.get_fundamentals(ticker)
         return json.dumps(data, ensure_ascii=False, default=str)
     except Exception as e:
-        return json.dumps({"error": str(e)})
+        return json.dumps({"error": format_error(e)})
 
 
 @tool
@@ -69,7 +70,7 @@ def get_news(ticker: str, limit: int = 10) -> str:
             return json.dumps(results.get("results", []), ensure_ascii=False, default=str)
         return json.dumps({"message": "No news search configured", "ticker": ticker})
     except Exception as e:
-        return json.dumps({"error": str(e)})
+        return json.dumps({"error": format_error(e)})
 
 
 @tool
@@ -81,7 +82,7 @@ def get_indicators(ticker: str, indicators: str, date: str) -> str:
         data = fetcher.get_indicators(ticker, indicator_list, date)
         return json.dumps(data, ensure_ascii=False, default=str)
     except Exception as e:
-        return json.dumps({"error": str(e)})
+        return json.dumps({"error": format_error(e)})
 
 
 @tool
@@ -92,7 +93,7 @@ def get_balance_sheet(ticker: str) -> str:
         data = fetcher.get_balance_sheet(ticker)
         return json.dumps(data, ensure_ascii=False, default=str)
     except Exception as e:
-        return json.dumps({"error": str(e)})
+        return json.dumps({"error": format_error(e)})
 
 
 @tool
@@ -103,4 +104,4 @@ def get_income_statement(ticker: str) -> str:
         data = fetcher.get_income_statement(ticker)
         return json.dumps(data, ensure_ascii=False, default=str)
     except Exception as e:
-        return json.dumps({"error": str(e)})
+        return json.dumps({"error": format_error(e)})

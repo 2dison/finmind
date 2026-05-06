@@ -25,3 +25,15 @@ def test_fetch_result_exposes_successful_source():
     )
     assert result.source == "efinance"
     assert result.audit["attempts"][0]["rows"] == 1
+
+
+def test_format_error_redacts_sensitive_values_and_truncates_long_messages():
+    from data.health import format_error
+
+    raw = RuntimeError("request failed token=super-secret-value " + "x" * 300)
+    message = format_error(raw, max_length=120)
+
+    assert message.startswith("RuntimeError: request failed")
+    assert "super-secret-value" not in message
+    assert "token=<redacted>" in message
+    assert len(message) <= 120

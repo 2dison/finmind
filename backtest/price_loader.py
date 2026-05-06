@@ -66,8 +66,12 @@ class PriceLoader:
     ) -> dict[str, list[PriceBar]]:
         result: dict[str, list[PriceBar]] = {}
         for ticker in tickers:
-            fetch_result = self._manager.fetch_stock_data(ticker, start_date, end_date)
-            df = fetch_result.data
+            if hasattr(self._manager, "fetch_stock_data"):
+                fetch_result = self._manager.fetch_stock_data(ticker, start_date, end_date)
+                df = fetch_result.data
+            else:
+                fetcher = self._manager.get_fetcher(ticker)
+                df = fetcher.get_stock_data(ticker, start_date, end_date)
             if df.empty:
                 result[ticker] = []
                 continue
