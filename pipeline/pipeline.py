@@ -76,7 +76,6 @@ class AnalysisPipeline:
             trade_date = datetime.now().strftime("%Y-%m-%d")
 
         run_id = None
-        run_context = None
         input_snapshot_json = {
             "tickers": tickers,
             "mode": mode,
@@ -104,63 +103,60 @@ class AnalysisPipeline:
         except Exception as exc:
             logger.warning(f"Failed to create run record: {exc}")
 
-        logger.info(f"Pipeline: analyzing {len(tickers)} stocks with mode={mode}, workers={self._max_workers}")
         results: list[AnalysisResult] = []
+        try:
+            logger.info(f"Pipeline: analyzing {len(tickers)} stocks with mode={mode}, workers={self._max_workers}")
 
-        def _analyze_single(ticker: str) -> AnalysisResult:
-            try:
-                return self._engine.analyze(
-                    ticker, trade_date, mode=mode,
-                    selected_analysts=selected_analysts,
-                )
-            except Exception as e:
-                logger.error(f"Pipeline: analysis failed for {ticker}: {e}")
-                from agents.common.states import FinalDecision
-                from agents.common.states import AnalysisResult
-                decision = FinalDecision(action="HOLD", confidence=0.0, reasoning=str(e), position_size=0.0)
-                return AnalysisResult(
-                    ticker=ticker, trade_date=trade_date, market="CN",
-                    mode=mode, analyst_signals=[],
-                    final_decision=decision,
-                    report_markdown=f"# {ticker} Analysis Failed\n\nError: {e}",
-                )
-
-        with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
-            futures = {executor.submit(_analyze_single, t): t for t in tickers}
-            for future in as_completed(futures):
-                ticker = futures[future]
+            def _analyze_single(ticker: str) -> AnalysisResult:
                 try:
-                    result = future.result()
-                    results.append(result)
-                    logger.info(f"Pipeline: {ticker} → {result.final_decision['action']}")
-                except Exception as e:
-                    logger.error(f"Pipeline: unexpected error for {ticker}: {e}")
-
-        self._save_results(
-            results,
-            run_id=run_id,
-            input_snapshot_json=input_snapshot_json,
-            model_config_json=model_config_json,
-        )
-
-        if notify and results:
-            self._send_notifications(results, trade_date)
-
-        if run_id is not None:
-            try:
-                from storage.database import get_engine, get_session
-                from storage.repositories.run_repo import RunRepository
-
-                engine = get_engine(db_url)
-                with get_session(engine) as session:
-                    RunRepository(session).finish(
-                        run_id,
-                        status="success",
-                        output_json={"result_count": len(results)},
-                        artifact_json={},
+                    return self._engine.analyze(
+                        ticker, trade_date, mode=mode,
+                        selected_analysts=selected_analysts,
                     )
-            except Exception as exc:
-                logger.warning(f"Failed to finish run record {run_id}: {exc}")
+                except Exception as e:
+                    logger.error(f"Pipeline: analysis failed for {ticker}: {e}")
+                    from agents.common.states import FinalDecision
+                    from agents.common.states import AnalysisResult
+                    decision = FinalDecision(action="HOLD", confidence=0.0, reasoning=str(e), position_size=0.0)
+                    return AnalysisResult(
+                        ticker=ticker, trade_date=trade_date, market="CN",
+                        mode=mode, analyst_signals=[],
+                        final_decision=decision,
+                        report_markdown=f"# {ticker} Analysis Failed\n\nError: {e}",
+                    )
+
+            with ThreadPoolExecutor(max_workers=self._max_workers) as executor:
+                futures = {executor.submit(_analyze_single, t): t for t in tickers}
+                for future in as_completed(futures):
+                    ticker = futures[future]
+                    try:
+                        result = future.result()
+                        results.append(result)
+                        logger.info(f"Pipeline: {ticker} → {result.final_decision['action']}")
+                    except Exception as e:
+                        logger.error(f"Pipeline: unexpected error for {ticker}: {e}")
+
+            self._save_results(
+                results,
+                run_id=run_id,
+                input_snapshot_json=input_snapshot_json,
+                model_config_json=model_config_json,
+                db_url=db_url,
+            )
+
+            if notify and results:
+                self._send_notifications(results, trade_date)
+
+            failure_count = self._count_failed_results(results, total_count=len(tickers))
+            self._finish_run(
+                run_id=run_id,
+                db_url=db_url,
+                status=self._status_from_failure_count(failure_count, total_count=len(tickers)),
+                output_json={"result_count": len(results), "failure_count": failure_count},
+            )
+        except Exception as exc:
+            self._fail_run(run_id=run_id, db_url=db_url, exc=exc)
+            raise
 
         return results
 
@@ -211,9 +207,10 @@ class AnalysisPipeline:
         run_id: str | None = None,
         input_snapshot_json: dict | None = None,
         model_config_json: dict | None = None,
+        db_url: str | None = None,
     ) -> None:
         """保存分析结果到数据库"""
-        db_url = self._config.get("database_url", os.getenv("DATABASE_URL", "sqlite:///finmind.db"))
+        db_url = db_url or self._config.get("database_url", os.getenv("DATABASE_URL", "sqlite:///finmind.db"))
         try:
             from storage.database import get_engine, get_session
             from storage.models import Base
@@ -243,6 +240,60 @@ class AnalysisPipeline:
                     )
         except Exception as e:
             logger.warning(f"Failed to save results to database: {e}")
+            raise
+
+    def _count_failed_results(self, results: list[AnalysisResult], total_count: int) -> int:
+        missing_count = max(total_count - len(results), 0)
+        return missing_count + sum(1 for result in results if self._is_failed_result(result))
+
+    def _is_failed_result(self, result: AnalysisResult) -> bool:
+        first_line = result.report_markdown.splitlines()[0] if result.report_markdown else ""
+        return "Analysis Failed" in first_line
+
+    def _status_from_failure_count(self, failure_count: int, total_count: int) -> str:
+        if total_count > 0 and failure_count >= total_count:
+            return "failed"
+        if failure_count > 0:
+            return "partial_success"
+        return "success"
+
+    def _finish_run(
+        self,
+        run_id: str | None,
+        db_url: str,
+        status: str,
+        output_json: dict,
+    ) -> None:
+        if run_id is None:
+            return
+        try:
+            from storage.database import get_engine, get_session
+            from storage.repositories.run_repo import RunRepository
+
+            engine = get_engine(db_url)
+            with get_session(engine) as session:
+                RunRepository(session).finish(
+                    run_id,
+                    status=status,
+                    output_json=output_json,
+                    artifact_json={},
+                )
+        except Exception as exc:
+            logger.warning(f"Failed to finish run record {run_id}: {exc}")
+            raise
+
+    def _fail_run(self, run_id: str | None, db_url: str, exc: Exception) -> None:
+        if run_id is None:
+            return
+        try:
+            from storage.database import get_engine, get_session
+            from storage.repositories.run_repo import RunRepository
+
+            engine = get_engine(db_url)
+            with get_session(engine) as session:
+                RunRepository(session).fail(run_id, str(exc))
+        except Exception as fail_exc:
+            logger.warning(f"Failed to mark run record {run_id} as failed: {fail_exc}")
 
     def _send_notifications(self, results: list[AnalysisResult], trade_date: str) -> None:
         """批量推送分析结果"""
