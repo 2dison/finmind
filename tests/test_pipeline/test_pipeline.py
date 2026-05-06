@@ -2,7 +2,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 from agents.common.states import AnalysisResult, AnalystSignal, FinalDecision
 from storage.database import get_engine, get_session
-from storage.models import AnalysisRecord, Base, RunRecord
+from storage.models import AnalysisRecord, Base, MarketReview, RunRecord
 
 
 def make_mock_result(ticker, action="BUY"):
@@ -197,4 +197,33 @@ def test_pipeline_marks_run_failed_when_notification_raises(tmp_path):
         run = session.query(RunRecord).one()
         assert run.status == "failed"
         assert run.error_message == "Notification failed"
+
+
+def test_pipeline_market_review_persists_run_context(tmp_path, monkeypatch):
+    from pipeline.pipeline import AnalysisPipeline
+
+    db_file = tmp_path / "market_run.db"
+    pipeline = AnalysisPipeline(config={"database_url": f"sqlite:///{db_file.as_posix()}", "litellm_model": "gpt-4.1-mini"})
+    monkeypatch.setattr(
+        pipeline,
+        "_generate_market_review",
+        lambda market: __import__("agents.common.states", fromlist=["MarketReviewResult"]).MarketReviewResult(
+            date="2026-05-06",
+            market=market,
+            summary="summary",
+            strategy_suggestion="strategy",
+            report_markdown="# review",
+        ),
+    )
+
+    reviews = pipeline.run_market_review(["CN"], notify=False)
+    assert len(reviews) == 1
+
+    engine = get_engine(f"sqlite:///{db_file.as_posix()}")
+    with get_session(engine) as session:
+        run = session.query(RunRecord).one()
+        review = session.query(MarketReview).one()
+        assert run.run_type == "market_review"
+        assert run.status == "success"
+        assert review.run_id == run.run_id
 

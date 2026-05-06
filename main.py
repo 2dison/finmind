@@ -305,6 +305,39 @@ def backtest(
         slippage_rate=slippage_rate,
     )
 
+    config = _get_config()
+    run_id = None
+    db_url = config.get("database_url", os.getenv("DATABASE_URL", "sqlite:///finmind.db"))
+    run_input = {
+        "ticker": ticker,
+        "tickers": tickers,
+        "start": start,
+        "end": end,
+        "capital": capital,
+        "hold_days": hold_days,
+        "exit_rule": exit_rule,
+        "signals_file": signals_file,
+        "prices_file": prices_file,
+        "output": out_norm,
+    }
+    try:
+        from runtime.run_context import RunContext
+        from storage.database import ensure_database, get_engine, get_session
+        from storage.repositories.run_repo import RunRepository
+
+        db_engine = get_engine(db_url)
+        ensure_database(db_engine)
+        with get_session(db_engine) as session:
+            ctx = RunContext(
+                repo=RunRepository(session),
+                run_type="backtest",
+                input_json=run_input,
+                config_json=config,
+            )
+            run_id = ctx.start()
+    except Exception as exc:
+        console.print(f"[yellow]警告：无法创建运行记录：{exc}[/yellow]")
+
     engine = BacktestEngine(initial_capital=capital, config=bt_config)
     with console.status("[bold green]回测计算中..."):
         if signals_file:
@@ -330,10 +363,29 @@ def backtest(
                     ticker=selected_ticker,
                     start_date=start,
                     end_date=end,
+                    db_url=db_url,
                 )
             except RuntimeError as exc:
                 console.print(f"[red]错误：{exc}[/red]")
                 raise typer.Exit(code=1)
+
+    if run_id is not None:
+        try:
+            from storage.database import get_engine, get_session
+            from storage.repositories.run_repo import RunRepository
+
+            with get_session(get_engine(db_url)) as session:
+                RunRepository(session).finish(
+                    run_id,
+                    output_json={
+                        "ticker": metrics.ticker,
+                        "period": metrics.period,
+                        "total_return": metrics.total_return,
+                        "trade_count": metrics.trade_count,
+                    },
+                )
+        except Exception as exc:
+            console.print(f"[yellow]警告：无法更新运行记录：{exc}[/yellow]")
 
     table = Table(title="回测结果", show_header=True)
     table.add_column("指标", style="cyan")
@@ -369,6 +421,9 @@ def backtest(
             table.add_row(label, _format_detail_value(key, val))
 
     console.print(table)
+
+    if run_id is not None:
+        console.print(f"[cyan]运行 ID：{run_id}[/cyan]")
 
     if out_norm in ("markdown", "json"):
         trade_rows, equity_rows = trade_records_and_equity_from_details(metrics.details)

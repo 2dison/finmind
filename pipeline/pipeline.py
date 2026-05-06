@@ -1,7 +1,7 @@
 """分析流水线 - 批量分析 + 并发控制 + 错误隔离"""
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
+from datetime import date, datetime
 from loguru import logger
 from agents.common.states import AnalysisResult, MarketReviewResult
 from agents.engine import AnalysisEngine
@@ -167,19 +167,91 @@ class AnalysisPipeline:
     ) -> list[MarketReviewResult]:
         """生成市场综述报告"""
         markets = markets or ["CN"]
+        run_id = None
+        input_snapshot_json = {"markets": markets, "notify": notify}
+        model_config_json = self._config
+        db_url = self._config.get("database_url", os.getenv("DATABASE_URL", "sqlite:///finmind.db"))
+        try:
+            from storage.database import ensure_database, get_engine, get_session
+            from storage.repositories.run_repo import RunRepository
+
+            engine = get_engine(db_url)
+            ensure_database(engine)
+            with get_session(engine) as session:
+                ctx = RunContext(
+                    repo=RunRepository(session),
+                    run_type="market_review",
+                    input_json=input_snapshot_json,
+                    config_json=self._config,
+                )
+                run_id = ctx.start()
+        except Exception as exc:
+            logger.warning(f"Failed to create market review run record: {exc}")
+
         reviews = []
-        for market in markets:
-            try:
-                review = self._generate_market_review(market)
-                reviews.append(review)
-                if notify:
-                    self.dispatcher.dispatch(
-                        title=f"{market} 市场综述",
-                        content=review.report_markdown,
-                    )
-            except Exception as e:
-                logger.error(f"Market review failed for {market}: {e}")
+        try:
+            for market in markets:
+                try:
+                    review = self._generate_market_review(market)
+                    reviews.append(review)
+                    if notify:
+                        self.dispatcher.dispatch(
+                            title=f"{market} 市场综述",
+                            content=review.report_markdown,
+                        )
+                except Exception as e:
+                    logger.error(f"Market review failed for {market}: {e}")
+
+            self._save_market_reviews(
+                reviews,
+                run_id=run_id,
+                input_snapshot_json=input_snapshot_json,
+                model_config_json=model_config_json,
+                db_url=db_url,
+            )
+            self._finish_run(
+                run_id=run_id,
+                db_url=db_url,
+                status="success",
+                output_json={"review_count": len(reviews), "markets": [review.market for review in reviews]},
+            )
+        except Exception as exc:
+            self._fail_run(run_id=run_id, db_url=db_url, exc=exc)
+            raise
         return reviews
+
+    def _save_market_reviews(
+        self,
+        reviews: list[MarketReviewResult],
+        run_id: str | None = None,
+        input_snapshot_json: dict | None = None,
+        model_config_json: dict | None = None,
+        db_url: str | None = None,
+    ) -> None:
+        """保存市场综述到数据库"""
+        db_url = db_url or self._config.get("database_url", os.getenv("DATABASE_URL", "sqlite:///finmind.db"))
+        try:
+            from storage.database import get_engine, get_session
+            from storage.models import Base, MarketReview
+
+            engine = get_engine(db_url)
+            Base.metadata.create_all(engine)
+            with get_session(engine) as session:
+                for review in reviews:
+                    session.add(
+                        MarketReview(
+                            run_id=run_id,
+                            review_date=date.fromisoformat(review.date),
+                            market=review.market,
+                            review_md=review.report_markdown,
+                            input_snapshot_json=input_snapshot_json,
+                            model_config_json=sanitize_config(model_config_json or {}),
+                            data_sources_json={},
+                        )
+                    )
+        except Exception as e:
+            logger.warning(f"Failed to save market reviews to database: {e}")
+            raise
 
     def _generate_market_review(self, market: str) -> MarketReviewResult:
         from llm.litellm_client import LiteLLMClient

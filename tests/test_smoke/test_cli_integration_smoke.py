@@ -7,7 +7,7 @@ import main
 from agents.common.states import AnalysisResult, BacktestMetrics, FinalDecision
 from backtest.engine import BacktestEngine
 from storage.database import get_engine, get_session
-from storage.models import AnalysisRecord, Base
+from storage.models import AnalysisRecord, Base, RunRecord
 
 
 runner = CliRunner()
@@ -230,3 +230,35 @@ def test_cli_backtest_signals_csv_invalid_action_exits(tmp_path):
     result = runner.invoke(main.app, ["backtest", "--signals-file", str(bad)])
     assert result.exit_code == 1
     assert "信号 CSV 格式无效" in result.stdout
+
+
+def test_cli_backtest_creates_run_record(tmp_path, monkeypatch):
+    db_file = tmp_path / "backtest_run.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file.as_posix()}")
+
+    class FakeBacktestEngine:
+        def __init__(self, initial_capital=100000.0, config=None):
+            self.initial_capital = initial_capital
+
+        def run_from_db(self, ticker=None, start_date=None, end_date=None, db_url=None):
+            return BacktestMetrics(
+                "600519",
+                "N/A",
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0,
+                {"final_capital": 100000.0},
+            )
+
+    monkeypatch.setattr("backtest.engine.BacktestEngine", FakeBacktestEngine)
+    result = runner.invoke(main.app, ["backtest", "--ticker", "600519"])
+    assert result.exit_code == 0
+
+    engine = get_engine(f"sqlite:///{db_file.as_posix()}")
+    with get_session(engine) as session:
+        run = session.query(RunRecord).one()
+        assert run.run_type == "backtest"
+        assert run.status == "success"
+        assert run.input_json["ticker"] == "600519"
