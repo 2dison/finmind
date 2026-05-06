@@ -10,9 +10,10 @@ SECRET_MARKERS = ("key", "token", "secret", "password")
 
 
 def generate_run_id(run_type: str) -> str:
+    safe_run_type = run_type.replace("_", "-")
     stamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
     suffix = uuid4().hex[:8]
-    return f"{run_type}_{stamp}_{suffix}"
+    return f"{safe_run_type}_{stamp}_{suffix}"
 
 
 def sanitize_config(value):

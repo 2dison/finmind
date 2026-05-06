@@ -10,6 +10,10 @@ def test_generate_run_id_has_type_timestamp_and_suffix():
     assert run_id.startswith("analysis_")
     assert len(run_id.split("_")) == 4
 
+    market_review_run_id = generate_run_id("market_review")
+    assert market_review_run_id.startswith("market-review_")
+    assert len(market_review_run_id.split("_")) == 4
+
 
 def test_sanitize_config_redacts_secret_values():
     from runtime.run_context import sanitize_config
